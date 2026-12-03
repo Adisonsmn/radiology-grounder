@@ -75,13 +75,20 @@ def test_merge_prefers_model_terms_and_sorts_longest_first() -> None:
 
 
 def test_extra_terms_file() -> None:
-    assert load_term_file(EXTRA_TERMS_PATH) == [
+    extra = load_term_file(EXTRA_TERMS_PATH)
+    # The original five, then report vocabulary (see test_translate_coverage.py).
+    assert extra[:5] == [
         ("tidak tampak", "no"),
         ("tidak terlihat", "no"),
         ("tidak", "no"),
         ("sisi", "side"),
         ("ringan", "mild"),
     ]
+    assert ("dalam batas normal", "within normal limits") in extra
+    idn = [i for i, _ in extra]
+    assert len(idn) == len(set(idn))  # no duplicate Indonesian terms
+    # New entries never duplicate a model term (the original "ringan" does; the model's wins anyway).
+    assert not set(idn[5:]) & {i for i, _ in load_term_file(NOTEBOOK_TERMS)}
 
 
 def test_machine_translation_only_when_enabled() -> None:

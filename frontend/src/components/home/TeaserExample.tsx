@@ -1,74 +1,104 @@
+import { SampleCredit } from '@/components/analyze/SampleCredit'
+import { TEASER_IMAGE_URL } from '@/lib/sample'
 import { cn } from '@/lib/utils'
 
 /*
- * Static illustration of a grounding result. Uses a drawn placeholder instead of a
- * real X-ray: PadChest-GR images must not be shown. Replace the silhouette with an
- * openly licensed sample from `public/sample/` once one is available.
+ * Static example result on the openly licensed sample image (public/sample/cardiomegaly.png,
+ * never a PadChest-GR image). Boxes and statuses are copied from a real run of the deployed
+ * model on this image with the "Coba contoh" report (boxes in % of the image size), including its
+ * mistakes: the costophrenic sentence is "found" just above the threshold, with a box on the heart border.
  */
+
+interface Box {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}
 
 interface TeaserSentence {
   text: string
   status: string
-  /** Tailwind classes for the color swatch. */
+  /** Tailwind classes for the color swatch (same color order as /analyze). */
   swatch: string
-  /** Tailwind class for the status line color. */
-  statusColor: string
   found: boolean
+  box?: { rect: Box; border: string; label: string; labelClass: string }
 }
 
 const SENTENCES: TeaserSentence[] = [
   {
-    text: 'Terdapat efusi pleura minimal di basal paru kiri.',
-    status: 'Ditemukan · 1 area',
+    text: 'Tampak kardiomegali.',
+    status: 'Ditemukan · skor box 0,65',
     swatch: 'bg-box-1',
-    statusColor: 'text-accent',
     found: true,
-  },
-  {
-    text: 'Kardiomegali ringan.',
-    status: 'Ditemukan · 1 area',
-    swatch: 'bg-box-2',
-    statusColor: 'text-box-2-text',
-    found: true,
+    box: {
+      rect: { x1: 30, y1: 40, x2: 90, y2: 77 },
+      border: 'border-box-1',
+      label: '1',
+      labelClass: 'bg-box-1 text-box-1-ink',
+    },
   },
   {
     text: 'Tidak tampak pneumotoraks.',
-    status: 'Tidak ditemukan di gambar',
+    status: 'Tidak ditemukan · skor keberadaan 0,00',
     swatch: 'border-[1.5px] border-text-subtle',
-    statusColor: 'text-text-muted',
     found: false,
   },
+  {
+    text: 'Sinus kostofrenikus kanan kiri tajam.',
+    status: 'Ditemukan · skor box 0,25',
+    swatch: 'bg-box-3',
+    found: true,
+    box: {
+      rect: { x1: 29, y1: 40, x2: 42, y2: 67 },
+      border: 'border-box-3',
+      label: '3',
+      labelClass: 'bg-box-3 text-box-label-ink',
+    },
+  },
 ]
+
+const percent = (rect: Box) => ({
+  left: `${rect.x1}%`,
+  top: `${rect.y1}%`,
+  width: `${rect.x2 - rect.x1}%`,
+  height: `${rect.y2 - rect.y1}%`,
+})
 
 export function TeaserExample() {
   return (
     <div className="flex flex-wrap overflow-hidden rounded-xl border border-border">
-      <div
-        role="img"
-        aria-label="Ilustrasi contoh hasil: kotak oranye menandai kardiomegali ringan di tengah dada, kotak biru kehijauan menandai efusi pleura di basal paru kiri."
-        className="relative flex min-h-[320px] flex-[1_1_380px] items-end justify-center bg-viewer-bg p-5 sm:min-h-[420px]"
-      >
-        {/* Chest silhouette placeholder */}
-        <div aria-hidden="true" className="absolute top-[12%] left-[22%] h-[74%] w-[56%] rounded-[45%_45%_18%_18%] bg-viewer-placeholder" />
-
-        <div aria-hidden="true" className="absolute top-[40%] left-[37%] h-[30%] w-[30%] rounded border-[2.5px] border-box-2" />
-        <span
-          aria-hidden="true"
-          className="absolute top-[calc(40%-24px)] left-[37%] rounded bg-box-2 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-box-2-ink"
-        >
-          Kardiomegali ringan
-        </span>
-
-        <div aria-hidden="true" className="absolute top-[64%] left-[60%] h-[16%] w-[16%] rounded border-[2.5px] border-box-1" />
-        <span
-          aria-hidden="true"
-          className="absolute top-[calc(80%+6px)] left-[60%] rounded bg-box-1 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-box-1-ink"
-        >
-          Efusi pleura kiri
-        </span>
-
-        <span className="relative text-xs text-viewer-text-muted">[Ganti dengan rontgen dada berlisensi terbuka]</span>
-      </div>
+      <figure className="flex flex-[1_1_380px] flex-col items-center justify-center gap-3 bg-viewer-bg p-5">
+        <div className="relative w-full max-w-[300px]">
+          <img
+            src={TEASER_IMAGE_URL}
+            width={818}
+            height={1024}
+            alt="Contoh hasil pada rontgen dada PA dengan jantung membesar: kotak 1 menandai kardiomegali, kotak 3 menandai kalimat sinus kostofrenikus."
+            className="block h-auto w-full rounded-md select-none"
+            draggable={false}
+          />
+          {SENTENCES.map(
+            (s) =>
+              s.box && (
+                <div key={s.text} aria-hidden="true" className="absolute" style={percent(s.box.rect)}>
+                  <div className={cn('size-full rounded border-[2.5px]', s.box.border)} />
+                  <span
+                    className={cn(
+                      'absolute -top-[22px] left-0 rounded px-1.5 py-0.5 text-xs leading-none font-semibold',
+                      s.box.labelClass,
+                    )}
+                  >
+                    {s.box.label}
+                  </span>
+                </div>
+              ),
+          )}
+        </div>
+        <figcaption>
+          <SampleCredit />
+        </figcaption>
+      </figure>
 
       <div className="flex flex-[1_1_320px] flex-col gap-3.5 bg-surface-muted p-6 sm:p-7">
         <p className="text-[13px] font-semibold tracking-[0.6px] text-text-muted uppercase">Laporan radiologi</p>
@@ -84,7 +114,7 @@ export function TeaserExample() {
               <span aria-hidden="true" className={cn('mt-[5px] size-3 flex-none rounded-[3px]', s.swatch)} />
               <div>
                 <p className="text-[15px] leading-normal text-text">{s.text}</p>
-                <p className={cn('mt-1 text-[13px]', s.statusColor)}>{s.status}</p>
+                <p className={cn('mt-1 text-[13px]', s.found ? 'text-accent' : 'text-text-muted')}>{s.status}</p>
               </div>
             </li>
           ))}

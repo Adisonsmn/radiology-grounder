@@ -1,9 +1,11 @@
 """Indonesian -> English query translation, ported from the training notebook.
 
 Source: reference/radiology_grounder.ipynb, cell 10.1 (identical in radiology_grounder_lanjutan.ipynb).
-ID_HINT, SEV, REORDER and the replacement loop in `to_english` are copied as-is. Only differences:
+SEV, REORDER, the notebook's ID_HINT (NOTEBOOK_ID_HINT) and the replacement loop in `to_english` are
+copied as-is. Only differences:
 - The term list is not hard-coded: it is `term_map_id_en.json` from the model folder (the notebook's
   TERM_MAP, exported with the model) merged with `backend/term_map_extra.json`.
+- ID_HINT = the notebook's hint words + ID_HINT_EXTRA (typically Indonesian words only, see below).
 - Optional machine-translation fallback (Helsinki-NLP/opus-mt-id-en), only when GROUNDER_MT=1.
 """
 
@@ -20,7 +22,7 @@ EXTRA_TERMS_PATH = Path(__file__).with_name("term_map_extra.json")
 MT_MODEL_ID = "Helsinki-NLP/opus-mt-id-en"
 
 # --- copied from the notebook (cell 10.1) ---------------------------------------------------------
-ID_HINT = re.compile(r"\b(kiri|kanan|efusi|paru|jantung|tampak|terdapat|pada|dan|atas|bawah|ringan|sedang|tidak|lobus|basal|iga)\b", re.I)
+NOTEBOOK_ID_HINT = re.compile(r"\b(kiri|kanan|efusi|paru|jantung|tampak|terdapat|pada|dan|atas|bawah|ringan|sedang|tidak|lobus|basal|iga)\b", re.I)
 SEV = r"(mild|minimal|moderate|severe|small|large|extensive)"
 REORDER = [   # urutan Indonesia (temuan + atribut) → urutan Inggris (atribut + temuan)
     (r"\bfracture (rib|clavicle)\b", r"\1 fracture"),
@@ -33,6 +35,19 @@ REORDER = [   # urutan Indonesia (temuan + atribut) → urutan Inggris (atribut 
     (r"^([a-z ]+?) (left|right|bilateral)$", r"\2 \1"),
 ]
 # --------------------------------------------------------------------------------------------------
+
+# Deviation from the notebook: ID_HINT is extended. The notebook only translates text containing one of
+# its 17 hint words, so common report sentences such as "Trakea di tengah." or "Skoliosis torakal." went
+# to the model untranslated. Only words with a typically Indonesian spelling are added, never words
+# that are also English (e.g. "normal", "di", "cor", "pulmo", "sinus"), so English input stays untouched.
+ID_HINT_EXTRA = (
+    "trakea", "hemidiafragma", "diafragma", "tulang", "intak", "skoliosis", "torakal", "corakan",
+    "bronkovaskular", "meningkat", "licin", "kedua", "kesan", "tengah", "membesar", "menebal",
+    "kostofrenikus", "dalam", "batas", "terpasang",
+)
+ID_HINT = re.compile(
+    NOTEBOOK_ID_HINT.pattern.replace(r")\b", "|" + "|".join(ID_HINT_EXTRA) + r")\b"), re.I
+)
 
 
 def load_term_file(path: Path) -> TermMap:

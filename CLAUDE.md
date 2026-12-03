@@ -18,6 +18,11 @@
   `grounding.py` (numpy-only: norm_text, nms_np, select_boxes, scale_boxes), `translate.py` (to_english;
   term list = model's `term_map_id_en.json` + `backend/term_map_extra.json`, longest term first;
   MT fallback only with `GROUNDER_MT=1`). Keep ported code identical to the notebook; report deviations.
+  Known deviation: `ID_HINT` = notebook hint words (`NOTEBOOK_ID_HINT`) + `ID_HINT_EXTRA`, because the
+  notebook only translates text containing one of its 17 hint words and sentences like "Trakea di tengah."
+  reached the model in Indonesian. Only add words with a typically Indonesian spelling (never words that
+  are also English: normal, di, cor, pulmo, sinus); `test_translate_coverage.py` checks English input stays
+  untranslated. ("basal" in the notebook's own list is English too; kept as-is.)
   Thresholds come from the model's `thresholds.json`, never hard-coded. One sentence per forward pass.
   bf16 autocast only on CUDA (`GROUNDER_FP16=0` disables). `python -m backend.smoke_test` for a quick run.
 - Base deps in `backend/requirements.txt` include pydicom + numpy (DICOM uploads work in mock mode too).
@@ -120,10 +125,11 @@ default light hover color).
   under 500 kB; only list libraries every page needs there.
 - `design/*.dc.html` are mockups from a design tool: visual reference only, never copy their syntax.
 - `VITE_REPO_URL` (see `frontend/.env.example`) controls the "Kode" button; hidden when empty.
-- No PadChest-GR images in the UI. Teaser uses a drawn placeholder.
-  `public/sample/effusion.png` = Wikimedia Commons "Effusionhalf.PNG" (James Heilman, MD, CC BY-SA 3.0),
-  resized + grayscale, attribution in `public/sample/ATTRIBUTION.md`. `VITE_SAMPLE_IMAGE_URL=/sample/effusion.png`
-  enables "Coba contoh" on /analyze (loads the image + `SAMPLE_REPORT` from `src/lib/sample.ts`); the credit
+- No PadChest-GR images in the UI.
+  `public/sample/cardiomegaly.png` = Wikimedia Commons "Cardiomegalia.JPG" (SCiardullo, CC BY-SA 3.0),
+  resized + grayscale, attribution in `public/sample/ATTRIBUTION.md`. `VITE_SAMPLE_IMAGE_URL=/sample/cardiomegaly.png`
+  enables "Coba contoh" on /analyze (loads the image + `SAMPLE_REPORT` from `src/lib/sample.ts`). The home
+  teaser always shows this file (`TEASER_IMAGE_URL`) with a box copied from a real model run. The credit
   (`SampleCredit`) must stay visible wherever the sample image is shown.
 - Sentence card scores: found = best box score ("skor box"), not found = `presence_score` ("skor keberadaan");
   the word "skor" has a tooltip explaining the difference (also wired via `aria-describedby`).
