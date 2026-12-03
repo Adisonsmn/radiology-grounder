@@ -1,0 +1,160 @@
+"""FastAPI application factory.
+
+Uploads are processed fully in memory and are never written to disk.
+User-facing error messages are in Indonesian.
+"""
+
+import json
+import time
+from pathlib import Path
+from typing import Protocol
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
+from starlette.formparsers import MultiPartParser
+
+from backend.imaging import ImageDecodeError
+from backend.schemas import (
+    EngineMode,
+    ErrorResponse,
+    GroundingOutput,
+    GroundResponse,
+    HealthResponse,
+    ModelInfo,
+    ModelRef,
+)
+
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB per image
+# Room for multipart boundaries + the `sentences` field on top of the image.
+MAX_REQUEST_BYTES = MAX_UPLOAD_BYTES + 1 * 1024 * 1024
+ALLOWED_EXTENSIONS = (".png", ".jpg", ".jpeg", ".dcm")
+MAX_SENTENCES = 50
+MAX_SENTENCE_CHARS = 1000
+
+# Starlette spools multipart files larger than 1 MB to a temp file on disk.
+# Raise the threshold above our request limit so uploads always stay in memory;
+# larger requests are rejected by the Content-Length check before parsing.
+MultiPartParser.spool_max_size = MAX_REQUEST_BYTES
+
+MSG_TOO_LARGE = "Ukuran file melebihi batas 20 MB."
+MSG_BAD_TYPE = "Format file tidak didukung. Gunakan PNG, JPG, JPEG, atau DICOM (.dcm)."
+
+
+class GroundingEngine(Protocol):
+    mode: EngineMode
+
+    def info(self) -> ModelInfo: ...
+
+    def ground(self, image_bytes: bytes, filename: str, sentences: list[str]) -> GroundingOutput: ...
+
+
+def _parse_sentences(raw: str) -> list[str]:
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError:
+        raise HTTPException(400, "Field 'sentences' harus berupa JSON array berisi teks.")
+    if not isinstance(value, list) or not all(isinstance(s, str) for s in value):
+        raise HTTPException(400, "Field 'sentences' harus berupa JSON array berisi teks.")
+    sentences = [s.strip() for s in value if s.strip()]
+    if not sentences:
+        raise HTTPException(400, "Masukkan minimal satu kalimat laporan.")
+    if len(sentences) > MAX_SENTENCES:
+        raise HTTPException(400, f"Jumlah kalimat maksimal {MAX_SENTENCES}.")
+    if any(len(s) > MAX_SENTENCE_CHARS for s in sentences):
+        raise HTTPException(400, f"Setiap kalimat maksimal {MAX_SENTENCE_CHARS} karakter.")
+    return sentences
+
+
+async def _read_upload(image: UploadFile) -> tuple[bytes, str]:
+    filename = image.filename or ""
+    if not filename.lower().endswith(ALLOWED_EXTENSIONS):
+        raise HTTPException(400, MSG_BAD_TYPE)
+    data = await image.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, MSG_TOO_LARGE)
+    if not data:
+        raise HTTPException(400, "File gambar kosong.")
+    return data, filename
+
+
+def build_app(engine: GroundingEngine, static_dir: str | Path | None = None) -> FastAPI:
+    app = FastAPI(title="Radiology Report Grounder", docs_url="/api/docs", openapi_url="/api/openapi.json")
+    error_responses = {400: {"model": ErrorResponse}, 413: {"model": ErrorResponse}}
+
+    @app.middleware("http")
+    async def limit_upload_size(request: Request, call_next):
+        # Reject oversized uploads before the multipart body is parsed.
+        if request.method == "POST" and request.url.path == "/api/ground":
+            length = request.headers.get("content-length")
+            if length is None:
+                return JSONResponse({"detail": "Header Content-Length wajib disertakan."}, status_code=411)
+            if not length.isdigit() or int(length) > MAX_REQUEST_BYTES:
+                return JSONResponse({"detail": MSG_TOO_LARGE}, status_code=413)
+        return await call_next(request)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(_request: Request, exc: RequestValidationError):
+        missing = sorted({str(e["loc"][-1]) for e in exc.errors() if e.get("type") == "missing"})
+        if missing:
+            detail = f"Field wajib tidak ditemukan: {', '.join(missing)}."
+        else:
+            detail = "Permintaan tidak valid."
+        return JSONResponse({"detail": detail}, status_code=400)
+
+    @app.get("/api/health", response_model=HealthResponse)
+    def health() -> HealthResponse:
+        return HealthResponse(status="ok", mode=engine.mode)
+
+    @app.get("/api/model-info", response_model=ModelInfo)
+    def model_info() -> ModelInfo:
+        return engine.info()
+
+    @app.post("/api/ground", response_model=GroundResponse, responses=error_responses)
+    async def ground(image: UploadFile = File(...), sentences: str = Form(...)) -> GroundResponse:
+        sentence_list = _parse_sentences(sentences)
+        data, filename = await _read_upload(image)
+
+        started = time.perf_counter()
+        try:
+            output = await run_in_threadpool(engine.ground, data, filename, sentence_list)
+        except ImageDecodeError:
+            raise HTTPException(400, "File tidak dapat dibaca sebagai gambar rontgen yang valid.")
+        except NotImplementedError:
+            raise HTTPException(501, "Mode model belum tersedia.")
+        latency_ms = round((time.perf_counter() - started) * 1000)
+
+        info = engine.info()
+        return GroundResponse(
+            image=output.image,
+            results=output.results,
+            model=ModelRef(version=info.version, backbone=info.backbone),
+            latency_ms=latency_ms,
+        )
+
+    @app.api_route("/api/{_path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
+    def api_not_found(_path: str):
+        return JSONResponse({"detail": "Endpoint API tidak ditemukan."}, status_code=404)
+
+    if static_dir is not None:
+        _mount_spa(app, Path(static_dir))
+    return app
+
+
+def _mount_spa(app: FastAPI, static_dir: Path) -> None:
+    """Serve the built frontend, falling back to index.html for client-side routes."""
+    root = static_dir.resolve()
+    index = root / "index.html"
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def spa(full_path: str):
+        if not index.is_file():
+            return JSONResponse(
+                {"detail": "Frontend belum di-build. Jalankan 'npm run build' di folder frontend."},
+                status_code=404,
+            )
+        candidate = (root / full_path).resolve()
+        if full_path and candidate.is_relative_to(root) and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(index)

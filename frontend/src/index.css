@@ -1,0 +1,123 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/*
+ * Design tokens. Raw values live in :root; @theme maps them to Tailwind utilities
+ * (e.g. bg-accent, text-text-muted, border-viewer-border, bg-box-1).
+ * NOTE: `accent` is the brand teal here, not shadcn's default light hover color.
+ * Box colors are mirrored in src/lib/boxes.ts for the canvas overlay.
+ */
+:root {
+  /* Brand */
+  --accent: #0f6e75;
+  --accent-dark: #0a4f54;
+  --accent-soft: #e3f4f5;
+  --accent-foreground: #ffffff;
+
+  /* Text & surfaces */
+  --text: #1f2328;
+  --text-muted: #57606a;
+  --border: #e6e8eb;
+  --surface-muted: #f6f8fa;
+
+  /* Image viewer (dark) */
+  --viewer-bg: #111417;
+  --viewer-border: #262b31;
+  --viewer-text: #e6e8eb;
+
+  /* One color per report sentence (cycled) */
+  --box-1: #3fc1c9;
+  --box-2: #f08a24;
+  --box-3: #f28fb8;
+  --box-4: #a98bf5;
+  --box-5: #7bd88f;
+
+  /* Feedback */
+  --warning-bg: #fdf6e7;
+  --warning-text: #5c3d00;
+  --danger-bg: #fdecec;
+  --danger-text: #7a1f1f;
+
+  /* shadcn/ui semantic variables, derived from the tokens above */
+  --background: #ffffff;
+  --foreground: var(--text);
+  --card: #ffffff;
+  --card-foreground: var(--text);
+  --popover: #ffffff;
+  --popover-foreground: var(--text);
+  --primary: var(--accent);
+  --primary-foreground: #ffffff;
+  --secondary: var(--surface-muted);
+  --secondary-foreground: var(--text);
+  --muted: var(--surface-muted);
+  --muted-foreground: var(--text-muted);
+  --destructive: var(--danger-text);
+  --input: var(--border);
+  --ring: var(--accent);
+  --radius: 0.625rem;
+}
+
+@theme inline {
+  --font-sans: "Noto Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+
+  --color-accent: var(--accent);
+  --color-accent-dark: var(--accent-dark);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-foreground: var(--accent-foreground);
+
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-border: var(--border);
+  --color-surface-muted: var(--surface-muted);
+
+  --color-viewer-bg: var(--viewer-bg);
+  --color-viewer-border: var(--viewer-border);
+  --color-viewer-text: var(--viewer-text);
+
+  --color-box-1: var(--box-1);
+  --color-box-2: var(--box-2);
+  --color-box-3: var(--box-3);
+  --color-box-4: var(--box-4);
+  --color-box-5: var(--box-5);
+
+  --color-warning-bg: var(--warning-bg);
+  --color-warning-text: var(--warning-text);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-text: var(--danger-text);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-destructive: var(--destructive);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}
