@@ -69,28 +69,45 @@ export type ErrorResponse = z.infer<typeof ErrorResponseSchema>
 /** Client-side limits mirroring backend/api.py validation. */
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 export const ALLOWED_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.dcm'] as const
+export const MAX_SENTENCES = 50
+export const MAX_SENTENCE_CHARS = 1000
+
+/**
+ * - `network`: the server could not be reached (fetch failed, gateway errors, or a 5xx
+ *   without our JSON error body, e.g. the Vite dev proxy when the backend is down).
+ * - `http`: the backend answered with an error `detail` (400, 413, 501, ...).
+ */
+export type ApiErrorKind = 'network' | 'http'
 
 export class ApiError extends Error {
   readonly status: number
+  readonly kind: ApiErrorKind
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, kind: ApiErrorKind) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.kind = kind
   }
 }
+
+const NETWORK_MESSAGE = 'Tidak dapat terhubung ke server.'
+const GATEWAY_STATUSES = new Set([502, 503, 504])
 
 async function request<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
   let res: Response
   try {
     res = await fetch(path, init)
   } catch {
-    throw new ApiError('Tidak dapat terhubung ke server.', 0)
+    throw new ApiError(NETWORK_MESSAGE, 0, 'network')
   }
   const body: unknown = await res.json().catch(() => null)
   if (!res.ok) {
     const parsed = ErrorResponseSchema.safeParse(body)
-    throw new ApiError(parsed.success ? parsed.data.detail : `Permintaan gagal (${res.status}).`, res.status)
+    if (GATEWAY_STATUSES.has(res.status) || (res.status >= 500 && !parsed.success)) {
+      throw new ApiError(NETWORK_MESSAGE, res.status, 'network')
+    }
+    throw new ApiError(parsed.success ? parsed.data.detail : `Permintaan gagal (${res.status}).`, res.status, 'http')
   }
   return schema.parse(body)
 }

@@ -67,7 +67,15 @@ default light hover color).
   text-subtle `#8c959f` (icons only), border-strong `#c9ced4`, divider `#eef0f2`,
   surface-inverse `#1f2328` / -hover `#2b2b2b`, viewer-text-muted `#9aa4ae`, viewer-placeholder `#2a2f35`,
   box-1-ink `#062b2e`, box-2-ink `#1f1306`, box-2-text `#8a4a0b`, warning-border `#f0d9a8`, warning-icon `#8a5a00`
-- Never hardcode hex colors in components; add a token instead.
+- Added from `design/analisis.dc.html`: control-border / control-disabled `#d0d7de` (`--input` uses it),
+  viewer-placeholder-strong `#3a4047`, viewer-canvas `#0b0d10`, viewer-text-strong `#f0f2f4`,
+  viewer-text-secondary `#b3bcc5`, viewer-link `#7fd3d9`, viewer-control-border `#343a41`,
+  viewer-dropzone-border `#3a4149`, viewer-toggle-active `#0f3f44`, viewer-overlay `rgb(10 12 15 / 0.72)`,
+  box-label-ink `#101316`, danger-border `#f1b4b4`, danger-icon `#a32d2d`
+- Never hardcode hex colors in components; add a token instead. Box colors in DOM use `boxColorVar(i)`
+  (CSS variable); the hex list in `src/lib/boxes.ts` is only for the canvas PNG export.
+- `dark:` is bound to a `.dark` class (no dark theme). Do not remove `@custom-variant dark`, or shadcn's
+  `dark:` styles start following the OS theme.
 
 ## Frontend structure
 
@@ -79,6 +87,15 @@ default light hover color).
 - `design/*.dc.html` are mockups from a design tool: visual reference only, never copy their syntax.
 - `VITE_REPO_URL` (see `frontend/.env.example`) controls the "Kode" button; hidden when empty.
 - No PadChest-GR images in the UI. Teaser uses a drawn placeholder until a licensed image is in `public/sample/`.
+  `VITE_SAMPLE_IMAGE_URL` enables the "Pakai gambar contoh" link on /analyze.
+- `/analyze` (lazy-loaded route, `handle: { workspace: true }` = full-width navbar, viewport-tall on lg):
+  all state lives in `src/hooks/useAnalysis.ts` (useReducer + TanStack `useMutation`); components in
+  `src/components/analyze/` (Dropzone, XrayViewer, BoxOverlay, HeatmapOverlay, LoadingOverlay,
+  ReportPanel, SentenceCard, PhraseSearch, ErrorAlert). Report text is split by `src/lib/splitSentences.ts`.
+- Images stay in browser memory as object URLs (`useObjectUrl`, revoked on change). Never put the image or
+  the report in localStorage/sessionStorage.
+- Heatmap is drawn from box geometry × score (`heatRect`/`heatOpacity` in `boxes.ts`), not from the model.
+- `ApiError.kind`: `network` (fetch failed, 502/503/504, or 5xx without our JSON body) vs `http` (backend `detail`).
 
 ## Rules
 
@@ -93,4 +110,5 @@ default light hover color).
 ```powershell
 .\.venv\Scripts\python.exe -m pytest          # backend tests
 cd frontend; npm run build; npm run lint       # type-check + build + lint
+cd frontend; npm test                          # Vitest unit tests (src/**/*.test.ts)
 ```

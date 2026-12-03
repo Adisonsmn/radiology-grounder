@@ -1,0 +1,305 @@
+import { useMutation } from '@tanstack/react-query'
+import { useCallback, useMemo, useReducer, useRef, useState } from 'react'
+import { useObjectUrl } from '@/hooks/useObjectUrl'
+import {
+  ApiError,
+  groundImage,
+  MAX_SENTENCE_CHARS,
+  MAX_SENTENCES,
+  type GroundResponse,
+  type ImageInfo,
+  type SentenceResult,
+} from '@/lib/api'
+import { exportAnnotatedPng } from '@/lib/exportPng'
+import { isDicomFile, validateImageFile } from '@/lib/imageFile'
+import { splitSentences } from '@/lib/splitSentences'
+
+export interface Size {
+  width: number
+  height: number
+}
+
+interface GroundRequest {
+  /** Unique per request (not per retry), used to drop stale responses. */
+  id: number
+  kind: 'report' | 'phrase'
+  file: File
+  sentences: string[]
+  /** Index of the first card this request fills. */
+  offset: number
+}
+
+export type CardState = 'pending' | 'unanalyzed' | 'done'
+
+interface AnalysisState {
+  file: File | null
+  fileError: string | null
+  /** Size reported by the <img> element (before any API result arrives). */
+  naturalSize: Size | null
+  reportText: string
+  /** `edit`: textarea is shown. `results`: sentence cards are shown. */
+  mode: 'edit' | 'results'
+  sentences: string[]
+  /** Aligned with `sentences`; undefined while pending or after a failure. */
+  results: (SentenceResult | undefined)[]
+  imageInfo: ImageInfo | null
+  activeIndex: number | null
+  heatmap: boolean
+  status: 'idle' | 'loading' | 'error'
+  error: ApiError | null
+  lastRequest: GroundRequest | null
+}
+
+type Action =
+  | { type: 'fileAccepted'; file: File }
+  | { type: 'fileRejected'; message: string }
+  | { type: 'imageLoaded'; size: Size }
+  | { type: 'reportChanged'; text: string }
+  | { type: 'requestStarted'; req: GroundRequest }
+  | { type: 'requestSucceeded'; req: GroundRequest; data: GroundResponse }
+  | { type: 'requestFailed'; req: GroundRequest; error: ApiError }
+  | { type: 'editReport' }
+  | { type: 'selectSentence'; index: number }
+  | { type: 'toggleHeatmap' }
+
+const initialState: AnalysisState = {
+  file: null,
+  fileError: null,
+  naturalSize: null,
+  reportText: '',
+  mode: 'edit',
+  sentences: [],
+  results: [],
+  imageInfo: null,
+  activeIndex: null,
+  heatmap: false,
+  status: 'idle',
+  error: null,
+  lastRequest: null,
+}
+
+const firstFound = (results: (SentenceResult | undefined)[]) => {
+  const i = results.findIndex((r) => r?.found)
+  return i === -1 ? null : i
+}
+
+function reducer(state: AnalysisState, action: Action): AnalysisState {
+  switch (action.type) {
+    case 'fileAccepted':
+      // New image: previous boxes no longer apply. Keep the report text.
+      return {
+        ...initialState,
+        file: action.file,
+        reportText: state.reportText,
+        heatmap: state.heatmap,
+      }
+    case 'fileRejected':
+      return { ...state, fileError: action.message }
+    case 'imageLoaded':
+      return { ...state, naturalSize: action.size }
+    case 'reportChanged':
+      return { ...state, reportText: action.text }
+    case 'requestStarted': {
+      const { req } = action
+      const isRetry = state.lastRequest?.id === req.id
+      if (req.kind === 'report') {
+        return {
+          ...state,
+          mode: 'results',
+          sentences: req.sentences,
+          results: [],
+          activeIndex: null,
+          status: 'loading',
+          error: null,
+          lastRequest: req,
+        }
+      }
+      // Phrase: append a pending card (a retry reuses the card it already added).
+      const sentences = isRetry ? state.sentences : [...state.sentences.slice(0, req.offset), ...req.sentences]
+      return {
+        ...state,
+        sentences,
+        results: state.results.slice(0, req.offset),
+        status: 'loading',
+        error: null,
+        lastRequest: req,
+      }
+    }
+    case 'requestSucceeded': {
+      const { req, data } = action
+      if (state.lastRequest?.id !== req.id) return state // stale response
+      const results = [...state.results.slice(0, req.offset), ...data.results]
+      const newIndex = req.offset
+      const activeIndex =
+        req.kind === 'report'
+          ? firstFound(results)
+          : data.results[0]?.found
+            ? newIndex
+            : state.activeIndex
+      return { ...state, results, imageInfo: data.image, activeIndex, status: 'idle', error: null }
+    }
+    case 'requestFailed':
+      if (state.lastRequest?.id !== action.req.id) return state
+      return { ...state, status: 'error', error: action.error }
+    case 'editReport':
+      return {
+        ...state,
+        mode: 'edit',
+        sentences: [],
+        results: [],
+        activeIndex: null,
+        status: 'idle',
+        error: null,
+        lastRequest: null,
+      }
+    case 'selectSentence':
+      return { ...state, activeIndex: action.index }
+    case 'toggleHeatmap':
+      return { ...state, heatmap: !state.heatmap }
+  }
+}
+
+function toApiError(error: unknown): ApiError {
+  if (error instanceof ApiError) return error
+  // e.g. a Zod error when the response does not match the contract.
+  return new ApiError('Respons server tidak sesuai format yang diharapkan.', 0, 'http')
+}
+
+/** Validation message for the textarea content, or null when it can be submitted. */
+function reportProblem(sentences: string[]): string | null {
+  if (sentences.length === 0) return 'Tempel minimal satu kalimat laporan.'
+  if (sentences.length > MAX_SENTENCES) return `Jumlah kalimat maksimal ${MAX_SENTENCES}.`
+  if (sentences.some((s) => s.length > MAX_SENTENCE_CHARS)) {
+    return `Setiap kalimat maksimal ${MAX_SENTENCE_CHARS} karakter.`
+  }
+  return null
+}
+
+const SAMPLE_IMAGE_URL = import.meta.env.VITE_SAMPLE_IMAGE_URL?.trim() || null
+
+/** All state and actions of the Analyze page. */
+export function useAnalysis() {
+  const [state, dispatch] = useReducer(reducer, initialState)
+  const nextId = useRef(1)
+  const [exportError, setExportError] = useState<string | null>(null)
+
+  const mutation = useMutation({
+    mutationFn: (req: GroundRequest) => groundImage(req.file, req.sentences),
+    onMutate: (req) => dispatch({ type: 'requestStarted', req }),
+    onSuccess: (data, req) => dispatch({ type: 'requestSucceeded', req, data }),
+    onError: (error, req) => dispatch({ type: 'requestFailed', req, error: toApiError(error) }),
+  })
+
+  const isDicom = state.file ? isDicomFile(state.file) : false
+  // DICOM cannot be shown by the browser; use the backend preview when it sends one.
+  const objectUrl = useObjectUrl(state.file && !isDicom ? state.file : null)
+  const imageSrc = state.imageInfo?.preview_url ?? objectUrl
+  const imageSize: Size | null = state.imageInfo ?? state.naturalSize
+
+  const draftSentences = useMemo(() => splitSentences(state.reportText), [state.reportText])
+  const isLoading = state.status === 'loading'
+
+  const selectFile = useCallback((file: File) => {
+    const problem = validateImageFile(file)
+    if (problem) dispatch({ type: 'fileRejected', message: problem })
+    else dispatch({ type: 'fileAccepted', file })
+  }, [])
+
+  const loadSample = useCallback(async () => {
+    if (!SAMPLE_IMAGE_URL) return
+    try {
+      const res = await fetch(SAMPLE_IMAGE_URL)
+      if (!res.ok) throw new Error(String(res.status))
+      const blob = await res.blob()
+      const name = SAMPLE_IMAGE_URL.split('/').pop() || 'contoh.png'
+      selectFile(new File([blob], name, { type: blob.type }))
+    } catch {
+      dispatch({ type: 'fileRejected', message: 'Gambar contoh tidak dapat dimuat.' })
+    }
+  }, [selectFile])
+
+  const send = (kind: GroundRequest['kind'], sentences: string[], offset: number) => {
+    if (!state.file || isLoading) return
+    mutation.mutate({ id: nextId.current++, kind, file: state.file, sentences, offset })
+  }
+
+  const analyze = () => {
+    if (reportProblem(draftSentences)) return
+    send('report', draftSentences, 0)
+  }
+
+  const searchPhrase = (phrase: string) => {
+    const text = phrase.replace(/\s+/g, ' ').trim()
+    if (!text || text.length > MAX_SENTENCE_CHARS || state.mode !== 'results') return
+    // Drop cards left unanalyzed by an earlier failed phrase before adding the new one.
+    const answered = state.results.length
+    send('phrase', [text], answered)
+  }
+
+  const retry = () => {
+    if (state.lastRequest && !isLoading) mutation.mutate(state.lastRequest)
+  }
+
+  const download = async () => {
+    if (!imageSrc || !imageSize) return
+    setExportError(null)
+    try {
+      await exportAnnotatedPng({
+        imageSrc,
+        width: imageSize.width,
+        height: imageSize.height,
+        results: state.results.filter((r): r is SentenceResult => r !== undefined),
+        heatmap: state.heatmap,
+        fileName: state.file?.name ?? 'rontgen.png',
+      })
+    } catch {
+      setExportError('Gambar tidak dapat diunduh.')
+    }
+  }
+
+  const cardState = (index: number): CardState => {
+    if (state.results[index]) return 'done'
+    return isLoading ? 'pending' : 'unanalyzed'
+  }
+
+  return {
+    // image
+    file: state.file,
+    fileError: state.fileError,
+    isDicom,
+    imageSrc,
+    imageSize,
+    onImageLoaded: (size: Size) => dispatch({ type: 'imageLoaded', size }),
+    selectFile,
+    sampleAvailable: SAMPLE_IMAGE_URL !== null,
+    loadSample,
+    // report
+    reportText: state.reportText,
+    setReportText: (text: string) => dispatch({ type: 'reportChanged', text }),
+    draftSentences,
+    reportProblem: state.file ? reportProblem(draftSentences) : 'Unggah gambar rontgen terlebih dahulu.',
+    analyze,
+    editReport: () => dispatch({ type: 'editReport' }),
+    // results
+    mode: state.mode,
+    sentences: state.sentences,
+    results: state.results,
+    cardState,
+    activeIndex: state.activeIndex,
+    selectSentence: (index: number) => dispatch({ type: 'selectSentence', index }),
+    searchPhrase,
+    pendingKind: isLoading ? (state.lastRequest?.kind ?? null) : null,
+    // request status
+    isLoading,
+    error: state.status === 'error' ? state.error : null,
+    retry,
+    // viewer
+    heatmap: state.heatmap,
+    toggleHeatmap: () => dispatch({ type: 'toggleHeatmap' }),
+    canDownload: !!imageSrc && !!imageSize && state.results.some((r) => r !== undefined) && !isLoading,
+    download,
+    exportError,
+  }
+}
+
+export type Analysis = ReturnType<typeof useAnalysis>

@@ -1,26 +1,60 @@
-import { useQuery } from '@tanstack/react-query'
-import { getHealth } from '@/lib/api'
+import { useRef } from 'react'
+import { Dropzone } from '@/components/analyze/Dropzone'
+import { ReportPanel } from '@/components/analyze/ReportPanel'
+import { XrayViewer } from '@/components/analyze/XrayViewer'
+import { useAnalysis } from '@/hooks/useAnalysis'
+import { IMAGE_ACCEPT } from '@/lib/imageFile'
 
-// Placeholder: upload form, sentence list and image viewer come later.
 export function AnalyzePage() {
-  const health = useQuery({ queryKey: ['health'], queryFn: getHealth })
+  const analysis = useAnalysis()
+  const fileInput = useRef<HTMLInputElement>(null)
+  const openFilePicker = () => fileInput.current?.click()
 
   return (
-    <section className="space-y-4">
-      <h1 className="text-2xl font-semibold text-text">Analisis</h1>
-      <p className="max-w-2xl text-text-muted">
-        Unggah rontgen dada dan tempel kalimat laporan. Halaman ini masih berupa kerangka.
-      </p>
-      <p className="text-sm text-text-muted">
-        Status server:{' '}
-        {health.isPending && 'memeriksa…'}
-        {health.isError && <span className="text-danger-text">tidak terhubung</span>}
-        {health.isSuccess && (
-          <span className="font-medium text-accent">
-            {health.data.status} (mode {health.data.mode})
-          </span>
-        )}
-      </p>
-    </section>
+    <div className="flex flex-1 flex-col lg:min-h-0 lg:flex-row">
+      <h1 className="sr-only">Analisis rontgen dada</h1>
+
+      {/* Single hidden input shared by the dropzone and "Ganti gambar". The file stays in memory. */}
+      <input
+        ref={fileInput}
+        type="file"
+        accept={IMAGE_ACCEPT}
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          if (file) analysis.selectFile(file)
+          e.target.value = '' // allow picking the same file again
+        }}
+      />
+
+      <XrayViewer
+        fileName={analysis.file?.name ?? null}
+        imageSrc={analysis.imageSrc}
+        imageSize={analysis.imageSize}
+        isDicom={analysis.isDicom}
+        onImageLoaded={analysis.onImageLoaded}
+        results={analysis.results}
+        activeIndex={analysis.activeIndex}
+        heatmap={analysis.heatmap}
+        onToggleHeatmap={analysis.toggleHeatmap}
+        canDownload={analysis.canDownload}
+        onDownload={analysis.download}
+        exportError={analysis.exportError}
+        loading={analysis.isLoading && analysis.pendingKind === 'report'}
+        emptyState={
+          <Dropzone
+            onFile={analysis.selectFile}
+            onBrowse={openFilePicker}
+            error={analysis.fileError}
+            sampleAvailable={analysis.sampleAvailable}
+            onSample={analysis.loadSample}
+          />
+        }
+      />
+
+      <ReportPanel analysis={analysis} onReplaceImage={openFilePicker} />
+    </div>
   )
 }

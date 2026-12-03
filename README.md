@@ -89,7 +89,10 @@ semua route non-`/api` ke `index.html` (SPA fallback).
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
-pytest
+pytest                     # backend
+
+cd frontend
+npm test                   # frontend (Vitest)
 ```
 
 ## Data & lisensi

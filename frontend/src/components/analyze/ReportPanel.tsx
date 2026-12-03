@@ -1,0 +1,107 @@
+import { ErrorAlert } from '@/components/analyze/ErrorAlert'
+import { PhraseSearch } from '@/components/analyze/PhraseSearch'
+import { SentenceCard } from '@/components/analyze/SentenceCard'
+import { Textarea } from '@/components/ui/textarea'
+import type { Analysis } from '@/hooks/useAnalysis'
+
+interface ReportPanelProps {
+  analysis: Analysis
+  /** Opens the file picker to replace the current image. */
+  onReplaceImage: () => void
+}
+
+const secondaryButton =
+  'inline-flex min-h-9 items-center rounded-lg border border-control-border bg-background px-3 text-[13px] text-text transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+
+const primaryButton =
+  'min-h-11 rounded-[10px] bg-accent text-[15px] font-semibold text-accent-foreground transition-colors hover:bg-accent-dark disabled:cursor-not-allowed disabled:bg-control-disabled disabled:text-text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+
+export function ReportPanel({ analysis: a, onReplaceImage }: ReportPanelProps) {
+  const editing = a.mode === 'edit'
+  const hasAnswers = a.results.some((r) => r !== undefined)
+  const helpId = 'report-help'
+
+  return (
+    <aside
+      aria-labelledby="report-heading"
+      className="flex flex-col gap-4 border-t border-border bg-surface-muted p-6 lg:w-[400px] lg:flex-none lg:overflow-y-auto lg:border-t-0 lg:border-l"
+    >
+      {a.error && <ErrorAlert error={a.error} onRetry={a.retry} />}
+
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="report-heading" className="text-lg font-semibold text-text">
+          Laporan radiologi
+        </h2>
+        {editing && a.file && (
+          <button type="button" onClick={onReplaceImage} className={secondaryButton}>
+            Ganti gambar
+          </button>
+        )}
+        {!editing && (
+          <button type="button" onClick={a.editReport} disabled={a.isLoading} className={secondaryButton}>
+            Edit laporan
+          </button>
+        )}
+      </div>
+
+      {editing && a.file && a.fileError && (
+        <p role="alert" className="-mt-2 rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger-text">
+          {a.fileError}
+        </p>
+      )}
+
+      {editing ? (
+        <>
+          <label htmlFor="report" className="text-sm leading-normal text-text-secondary">
+            Tempel laporan (Bahasa Indonesia atau Inggris). Setiap kalimat akan dianalisis terpisah.
+          </label>
+          <Textarea
+            id="report"
+            rows={9}
+            value={a.reportText}
+            onChange={(e) => a.setReportText(e.target.value)}
+            aria-describedby={helpId}
+            placeholder="Contoh: Terdapat efusi pleura minimal di basal paru kiri. Kardiomegali ringan. Tidak tampak pneumotoraks."
+            className="field-sizing-fixed min-h-[220px] resize-y rounded-[10px] border-control-border bg-background px-3.5 py-3 text-[15px] leading-[1.6] md:text-[15px]"
+          />
+          <button type="button" onClick={a.analyze} disabled={a.reportProblem !== null} className={primaryButton}>
+            Analisis
+          </button>
+          <p id={helpId} aria-live="polite" className="-mt-1.5 text-[13px] text-text-muted">
+            {a.reportProblem ?? `${a.draftSentences.length} kalimat akan dianalisis.`}
+          </p>
+        </>
+      ) : (
+        <>
+          <ul aria-label="Hasil per kalimat" className="flex flex-col gap-2.5">
+            {a.sentences.map((sentence, i) => (
+              <li key={`${i}-${sentence}`}>
+                <SentenceCard
+                  index={i}
+                  sentence={sentence}
+                  result={a.results[i]}
+                  state={a.cardState(i)}
+                  active={a.activeIndex === i}
+                  onSelect={() => a.selectSentence(i)}
+                />
+              </li>
+            ))}
+          </ul>
+
+          {a.isLoading && a.pendingKind === 'report' && (
+            <button type="button" disabled className={primaryButton}>
+              Memproses…
+            </button>
+          )}
+          {hasAnswers && (
+            <PhraseSearch
+              onSearch={a.searchPhrase}
+              disabled={a.isLoading}
+              searching={a.isLoading && a.pendingKind === 'phrase'}
+            />
+          )}
+        </>
+      )}
+    </aside>
+  )
+}

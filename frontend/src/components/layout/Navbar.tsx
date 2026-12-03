@@ -8,12 +8,16 @@ const NAV_ITEMS = [
   { to: '/about', label: 'Tentang model', end: false },
 ] as const
 
-export function Navbar() {
+/** `fullWidth`: spans the whole viewport (app workspace) instead of the 1040px column. */
+export function Navbar({ fullWidth = false }: { fullWidth?: boolean }) {
   return (
     <header className="border-b border-border bg-background">
       <Container
         width="wide"
-        className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 py-3.5"
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-x-5 gap-y-2 py-3.5',
+          fullWidth && 'max-w-none',
+        )}
       >
         <Link to="/" className="text-[15px] font-semibold text-text hover:text-accent-dark">
           Radiology Report Grounder
