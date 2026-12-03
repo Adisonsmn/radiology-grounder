@@ -100,6 +100,17 @@ class Engine:
         self._loaded = False
         self._model_info: dict | None = None
 
+    @property
+    def model_loaded(self) -> bool:
+        return self._loaded
+
+    @property
+    def device_type(self) -> str:
+        """"cuda" or "cpu": the loaded device, or the one load() will pick."""
+        if self._loaded:
+            return self.device.type
+        return "cuda" if torch.cuda.is_available() else "cpu"
+
     # -- lifecycle -------------------------------------------------------------------------------
     def load(self) -> None:
         """Load model, processor, thresholds and term map once (FastAPI lifespan / Modal @enter)."""

@@ -182,6 +182,16 @@ def test_model_term_map_matches_notebook_fixture() -> None:
 
 
 @needs_model
+def test_health_reports_loaded_model(client: TestClient, engine) -> None:
+    assert client.get("/api/health").json() == {
+        "status": "ok",
+        "mode": "model",
+        "device": engine.device.type,
+        "model_loaded": True,
+    }
+
+
+@needs_model
 def test_model_info_comes_from_export(client: TestClient) -> None:
     info = json.loads((MODEL_DIR / "model_info.json").read_text(encoding="utf-8"))["test_metrics"]
     body = client.get("/api/model-info").json()

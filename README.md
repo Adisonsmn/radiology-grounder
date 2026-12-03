@@ -14,7 +14,7 @@ backend/            FastAPI (api.py, schemas.py, engine_mock.py, engine.py, tran
 backend/tests/      pytest
 frontend/           Vite + React + TypeScript + Tailwind + shadcn/ui
 models/             bobot model (di-.gitignore, JANGAN di-commit)
-modal_app.py        stub deploy Modal
+modal_app.py        deploy ke Modal (GPU T4)
 ```
 
 ## Prasyarat (Windows 11, PowerShell)
@@ -120,6 +120,45 @@ uvicorn backend.main:app
 
 Buka <http://localhost:8000/analyze>. FastAPI menyajikan `frontend/dist` dan mengarahkan
 semua route non-`/api` ke `index.html` (SPA fallback).
+
+## Deploy (Modal)
+
+Backend + frontend berjalan di satu container GPU T4. Bobot model **tidak** masuk image
+maupun git: disimpan di Modal Volume `padchest-gr`. Image hanya berisi `backend/` (tanpa
+test) dan `frontend/dist`.
+
+Sekali saja (butuh `pip install modal` lalu `modal setup`):
+
+```powershell
+modal volume create padchest-gr
+modal volume put padchest-gr models/radiology_grounder_ft_tiny /radiology_grounder_ft_tiny
+modal volume ls padchest-gr /radiology_grounder_ft_tiny     # harus 10 file
+```
+
+Setiap kali deploy, build frontend dulu (image menyalin `frontend\dist` hasil build lokal):
+
+```powershell
+cd frontend; npm run build; cd ..
+modal serve modal_app.py      # uji: URL sementara, berhenti saat Ctrl+C
+modal deploy modal_app.py     # URL publik permanen
+```
+
+Pengaturan di `modal_app.py`: `gpu="T4"`, `scaledown_window=300` (container mati 5 menit
+setelah request terakhir), `min_containers=0` (tidak ada biaya saat sepi; request pertama
+setelah container mati menunggu cold start), `max_containers=1`, `timeout=120`, dan
+`@modal.concurrent(max_inputs=8)` supaya `/api/health` tetap menjawab saat model bekerja
+(engine tetap menjalankan satu forward pass sekaligus).
+
+Hasil ukur di T4 (Desember 2026): cold start ±12–17 detik sampai `/api/health` menjawab, dan
+request pertama sesudahnya ±2 detik. Setelah itu sekitar 0,5 detik per kalimat di server
+(+ ±0,4 detik jaringan). Biaya T4 di Modal ±US$0,59 per jam selama container menyala,
+belum termasuk CPU/RAM yang jauh lebih kecil.
+
+**Hari demo:** supaya tidak ada cold start, ubah `min_containers=0` menjadi
+`min_containers=1` di `modal_app.py`, lalu `modal deploy modal_app.py`. Satu T4 akan
+menyala terus dan **ditagih per jam** walau tidak dipakai. Setelah demo kembalikan ke
+`min_containers=0` dan deploy ulang. Untuk mematikan aplikasi sepenuhnya:
+`modal app stop radiology-grounder`.
 
 ## Test
 

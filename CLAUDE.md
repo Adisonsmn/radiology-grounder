@@ -29,7 +29,9 @@
 - Frontend: Vite + React + TS, React Router v8, Tailwind v4, shadcn/ui (radix base, `cn` package),
   TanStack Query, Zod v4, react-zoom-pan-pinch. Dev server proxies `/api` -> `http://localhost:8000`.
   Add shadcn components with `npx shadcn add <name>` inside `frontend/` (CLI is a devDependency).
-- Deploy target: Modal (`modal_app.py` is a stub).
+- Deploy: Modal (`modal_app.py`): one T4 container (`max_containers=1`, `@modal.concurrent(max_inputs=8)`),
+  weights in Volume `padchest-gr` mounted at `/vol`, `frontend/dist` built locally and copied into the image.
+  Never add models/, reference/, .env or node_modules to the image.
 - Environment: Windows 11, PowerShell. All commands must work in PowerShell.
 
 ## API contract (must match exactly)
@@ -37,7 +39,8 @@
 Defined in `backend/schemas.py`; mirrored as TS types + Zod schemas in `frontend/src/lib/api.ts`.
 Change both together.
 
-- `GET /api/health` -> `{"status":"ok","mode":"mock"|"model"}`
+- `GET /api/health` -> `{"status":"ok","mode":"mock"|"model","device":"cuda"|"cpu","model_loaded":bool}`
+  (mock: device "cpu", model_loaded false). The /analyze loading hint depends on mode + device.
 - `GET /api/model-info` -> `{"version":"v1","backbone":"swin-t","updated":"2026-12-01","metrics":{...}}`
   with nested metrics, every value `float | int | null` (null = not measured, UI shows `[nilai]`/`[jumlah]`):
   `main.{ours,zero_shot,medrpg}.{ap50,ap50_95,acc1,miou,abstain_acc,auroc}`,

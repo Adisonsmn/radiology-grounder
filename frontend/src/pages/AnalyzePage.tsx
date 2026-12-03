@@ -1,12 +1,17 @@
+import { useQuery } from '@tanstack/react-query'
 import { useRef } from 'react'
 import { Dropzone } from '@/components/analyze/Dropzone'
 import { ReportPanel } from '@/components/analyze/ReportPanel'
 import { XrayViewer } from '@/components/analyze/XrayViewer'
 import { useAnalysis } from '@/hooks/useAnalysis'
 import { IMAGE_ACCEPT } from '@/lib/imageFile'
+import { healthQuery } from '@/lib/queries'
 
 export function AnalyzePage() {
   const analysis = useAnalysis()
+  // Ask early: starts a sleeping server while the user picks an image, and tells the loading hint
+  // whether inference runs on GPU or CPU.
+  useQuery(healthQuery)
   const fileInput = useRef<HTMLInputElement>(null)
   const openFilePicker = () => fileInput.current?.click()
 

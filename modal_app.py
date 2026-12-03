@@ -1,37 +1,77 @@
-"""Modal deployment (STUB).
+"""Modal deployment: FastAPI app + built frontend on one T4 container.
 
-Planned shape, to be implemented once the real Engine works:
+Weights are NOT in the image or in git: they live in the Modal Volume "padchest-gr"
+(`modal volume put padchest-gr models/radiology_grounder_ft_tiny /radiology_grounder_ft_tiny`).
 
-    import modal
+    cd frontend; npm run build; cd ..     # the image copies frontend/dist as built locally
+    modal serve modal_app.py              # temporary URL, reloads on file changes
+    modal deploy modal_app.py             # public URL
 
-    image = (
-        modal.Image.debian_slim(python_version="3.11")
-        .pip_install_from_requirements("backend/requirements.txt")
-        .pip_install_from_requirements("backend/requirements-model.txt")
-        .add_local_dir("frontend/dist", "/app/frontend/dist")
-        .add_local_python_source("backend")
-    )
-    weights = modal.Volume.from_name("radiology-grounder-weights")  # weights never go in git
-    app = modal.App("radiology-grounder", image=image)
-
-    @app.cls(gpu="T4", volumes={"/models": weights}, min_containers=0)
-    class Web:
-        @modal.enter()
-        def load(self):
-            # Load weights once per container (Engine.load is idempotent; the FastAPI lifespan
-            # calling it again is a no-op).
-            from backend.engine import Engine
-            self.engine = Engine(model_dir="/models/radiology_grounder_ft_tiny")
-            self.engine.load()
-
-        @modal.asgi_app()
-        def web(self):
-            from backend.api import build_app
-            return build_app(self.engine, static_dir="/app/frontend/dist")
-
-TODO:
-- Create the Modal Volume and upload weights with `modal volume put` (outside git).
-- Build the frontend (`npm run build`) before `modal deploy modal_app.py`.
-- Pick GPU type, timeouts and container scaling.
-- Keep uploads in memory only (already enforced in backend/api.py).
+Only backend/ (without tests) and frontend/dist go into the image: never models/, reference/,
+.env files or node_modules.
 """
+
+from pathlib import Path
+
+import modal
+
+ROOT = Path(__file__).resolve().parent
+DIST = ROOT / "frontend" / "dist"
+VOLUME_NAME = "padchest-gr"
+MODEL_DIR = "/vol/radiology_grounder_ft_tiny"
+STATIC_DIR = "/root/frontend/dist"
+
+if modal.is_local() and not (DIST / "index.html").is_file():
+    raise SystemExit("frontend/dist is missing: run `npm run build` in frontend/ before modal serve/deploy.")
+
+image = (
+    modal.Image.debian_slim(python_version="3.11")
+    .pip_install_from_requirements(str(ROOT / "backend" / "requirements.txt"))
+    # torch from PyPI = standard CUDA wheel on Linux; transformers==4.57.6, safetensors.
+    .pip_install_from_requirements(str(ROOT / "backend" / "requirements-model.txt"))
+    .env(
+        {
+            "GROUNDER_MODE": "model",
+            "GROUNDER_MODEL_DIR": MODEL_DIR,
+            "HF_HUB_OFFLINE": "1",  # everything loads from the volume; never reach the hub
+            "HF_HUB_DISABLE_TELEMETRY": "1",
+        }
+    )
+    # The whole package (term_map_extra.json is not a .py file, so add_local_python_source would drop it).
+    .add_local_dir(
+        ROOT / "backend",
+        "/root/backend",
+        ignore=["tests", "tests/**", "**/__pycache__", "**/__pycache__/**", "**/*.pyc", "**/.env*"],
+    )
+    .add_local_dir(DIST, STATIC_DIR)
+)
+
+weights = modal.Volume.from_name(VOLUME_NAME)
+app = modal.App("radiology-grounder", image=image)
+
+
+@app.cls(
+    gpu="T4",
+    volumes={"/vol": weights},
+    scaledown_window=300,  # stay warm 5 min after the last request
+    min_containers=0,  # scale to zero; set to 1 on demo day (see README)
+    max_containers=1,  # one GPU, one copy of the weights
+    timeout=120,
+)
+@modal.concurrent(max_inputs=8)  # /api/health keeps answering during a forward pass
+class Web:
+    @modal.enter()
+    def load(self) -> None:
+        # Load the weights once per container. The FastAPI lifespan calls Engine.load() again,
+        # which is a no-op, so the model is never loaded twice.
+        from backend.engine import Engine
+
+        self.engine = Engine(model_dir=MODEL_DIR)
+        self.engine.load()
+
+    @modal.asgi_app()
+    def web(self):
+        from backend.api import build_app
+
+        # Same app as locally: 20 MB upload limit, in-memory uploads, Indonesian errors.
+        return build_app(self.engine, static_dir=STATIC_DIR)

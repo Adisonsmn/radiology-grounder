@@ -65,6 +65,8 @@ def _translate(sentence: str) -> str:
 
 class MockEngine:
     mode = "mock"
+    device_type = "cpu"
+    model_loaded = False  # there is no model
 
     def __init__(self, delay_s: float = 0.6) -> None:
         self.delay_s = delay_s

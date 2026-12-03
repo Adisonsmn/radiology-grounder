@@ -14,6 +14,8 @@ EngineMode = Literal["mock", "model"]
 class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
     mode: EngineMode
+    device: Literal["cuda", "cpu"]  # where inference runs (mock: "cpu")
+    model_loaded: bool  # weights are in memory (mock: false, it has no model)
 
 
 # Every metric is optional: null means "not measured yet" and the UI shows a placeholder.

@@ -8,7 +8,7 @@ import json
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -52,6 +52,8 @@ class GroundingEngine(Protocol):
     """MockEngine / Engine. An engine may also define `load()`; it is called once at startup."""
 
     mode: EngineMode
+    device_type: Literal["cuda", "cpu"]
+    model_loaded: bool
 
     def info(self) -> ModelInfo: ...
 
@@ -123,7 +125,10 @@ def build_app(engine: GroundingEngine, static_dir: str | Path | None = None) -> 
 
     @app.get("/api/health", response_model=HealthResponse)
     def health() -> HealthResponse:
-        return HealthResponse(status="ok", mode=engine.mode)
+        # Plain sync endpoint: runs in the threadpool, so it answers while a forward pass runs.
+        return HealthResponse(
+            status="ok", mode=engine.mode, device=engine.device_type, model_loaded=engine.model_loaded
+        )
 
     @app.get("/api/model-info", response_model=ModelInfo)
     def model_info() -> ModelInfo:

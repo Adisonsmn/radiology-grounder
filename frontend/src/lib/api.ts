@@ -9,6 +9,10 @@ export const EngineModeSchema = z.enum(['mock', 'model'])
 export const HealthResponseSchema = z.object({
   status: z.literal('ok'),
   mode: EngineModeSchema,
+  /** Where inference runs (mock: "cpu"). */
+  device: z.enum(['cuda', 'cpu']),
+  /** Weights are in memory (mock: false). */
+  model_loaded: z.boolean(),
 })
 
 /** null = not measured yet; the UI shows a placeholder such as "[nilai]". */

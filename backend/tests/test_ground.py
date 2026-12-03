@@ -48,6 +48,11 @@ def test_ground_mock_response_matches_schema(client: TestClient) -> None:
     assert body.model.version == "v1" and body.model.backbone == "swin-t"
 
 
+def test_health_in_mock_mode(client: TestClient) -> None:
+    resp = client.get("/api/health")
+    assert resp.json() == {"status": "ok", "mode": "mock", "device": "cpu", "model_loaded": False}
+
+
 def test_model_info_metrics_are_nested_and_null_in_mock(client: TestClient) -> None:
     resp = client.get("/api/model-info")
     assert resp.status_code == 200
