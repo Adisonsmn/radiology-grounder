@@ -4,6 +4,7 @@ import type { CardState } from '@/hooks/useAnalysis'
 import type { SentenceResult } from '@/lib/api'
 import { boxColorVar } from '@/lib/boxes'
 import { formatScore } from '@/lib/format'
+import { resultScore, type ResultScore } from '@/lib/scores'
 import { cn } from '@/lib/utils'
 
 interface SentenceCardProps {
@@ -18,22 +19,9 @@ interface SentenceCardProps {
 const SCORE_HELP =
   'Skor box menilai seberapa tepat kotak menunjuk lokasi temuan, sedangkan skor keberadaan menilai seberapa yakin model bahwa temuan itu ada di gambar.'
 
-interface ScoredStatus {
-  prefix: string
-  /** "box" or "keberadaan", shown after the word "skor". */
-  kind: string
-  value: number
-}
-
-function scoredStatus(result: SentenceResult): ScoredStatus {
-  if (!result.found) return { prefix: 'Tidak ditemukan', kind: 'keberadaan', value: result.presence_score }
-  const areas = result.boxes.length > 1 ? ` · ${result.boxes.length} area` : ''
-  if (result.boxes.length === 0) {
-    // Found without a box should not happen; show the presence score instead of a fake box score.
-    return { prefix: `Ditemukan${areas}`, kind: 'keberadaan', value: result.presence_score }
-  }
-  const best = result.boxes.reduce((max, b) => Math.max(max, b.score), 0)
-  return { prefix: `Ditemukan${areas}`, kind: 'box', value: best }
+function scoredStatus(result: SentenceResult): ResultScore & { prefix: string } {
+  const areas = result.found && result.boxes.length > 1 ? ` · ${result.boxes.length} area` : ''
+  return { prefix: result.found ? `Ditemukan${areas}` : 'Tidak ditemukan', ...resultScore(result) }
 }
 
 export function SentenceCard({ index, sentence, result, state, active, onSelect }: SentenceCardProps) {

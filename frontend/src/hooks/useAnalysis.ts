@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useObjectUrl } from '@/hooks/useObjectUrl'
 import {
@@ -13,6 +13,7 @@ import {
 } from '@/lib/api'
 import { exportAnnotatedPng } from '@/lib/exportPng'
 import { isDicomFile, validateImageFile } from '@/lib/imageFile'
+import { modelInfoQuery } from '@/lib/queries'
 import { SAMPLE_IMAGE_URL, SAMPLE_REPORT } from '@/lib/sample'
 import { splitSentences } from '@/lib/splitSentences'
 
@@ -44,6 +45,8 @@ interface AnalysisState {
   /** `edit`: textarea is shown. `results`: sentence cards are shown. */
   mode: 'edit' | 'results'
   sentences: string[]
+  /** How many of `sentences` came from the analyzed report; the rest are "Cari frasa lain" phrases. */
+  reportCount: number
   /** Aligned with `sentences`; undefined while pending or after a failure. */
   results: (SentenceResult | undefined)[]
   imageInfo: ImageInfo | null
@@ -77,6 +80,7 @@ const initialState: AnalysisState = {
   reportText: '',
   mode: 'edit',
   sentences: [],
+  reportCount: 0,
   results: [],
   imageInfo: null,
   activeIndex: null,
@@ -122,6 +126,7 @@ function reducer(state: AnalysisState, action: Action): AnalysisState {
           fileError: null,
           mode: 'results',
           sentences: req.sentences,
+          reportCount: req.sentences.length,
           results: [],
           activeIndex: null,
           status: 'loading',
@@ -161,6 +166,7 @@ function reducer(state: AnalysisState, action: Action): AnalysisState {
         ...state,
         mode: 'edit',
         sentences: [],
+        reportCount: 0,
         results: [],
         activeIndex: null,
         status: 'idle',
@@ -195,6 +201,9 @@ export function useAnalysis() {
   const [state, dispatch] = useReducer(reducer, initialState)
   const nextId = useRef(1)
   const [exportError, setExportError] = useState<string | null>(null)
+  const [pdfBusy, setPdfBusy] = useState(false)
+  // Loaded with the page (cached), so "Unduh PDF" makes no API request: model + thresholds for the header.
+  const { data: modelInfo } = useQuery(modelInfoQuery)
   // The request in flight. Aborted when the image is replaced or cleared, so the old image's
   // inference stops and its result can never land on the new image.
   const inFlight = useRef<AbortController | null>(null)
@@ -228,6 +237,7 @@ export function useAnalysis() {
 
   const draftSentences = useMemo(() => splitSentences(state.reportText), [state.reportText])
   const isLoading = state.status === 'loading'
+  const hasAnswers = state.results.some((r) => r !== undefined)
 
   /** First image, "Ganti gambar" and drops on the viewer. Keeps the report; an invalid file changes nothing. */
   const selectFile = useCallback(
@@ -305,6 +315,31 @@ export function useAnalysis() {
     }
   }
 
+  /** PDF report built in the browser; jsPDF + fonts are loaded on the first click (lazy chunk). */
+  const downloadPdf = async () => {
+    if (pdfBusy || !hasAnswers || isLoading) return
+    setExportError(null)
+    setPdfBusy(true)
+    try {
+      const { exportPdfReport } = await import('@/lib/exportPdf')
+      await exportPdfReport({
+        imageSrc,
+        width: imageSize?.width ?? 0,
+        height: imageSize?.height ?? 0,
+        sentences: state.sentences,
+        results: state.results,
+        reportCount: state.reportCount,
+        heatmap: state.heatmap,
+        isSample: state.isSample,
+        modelInfo,
+      })
+    } catch {
+      setExportError('PDF tidak dapat dibuat.')
+    } finally {
+      setPdfBusy(false)
+    }
+  }
+
   const cardState = (index: number): CardState => {
     if (state.results[index]) return 'done'
     return isLoading ? 'pending' : 'unanalyzed'
@@ -347,8 +382,11 @@ export function useAnalysis() {
     // viewer
     heatmap: state.heatmap,
     toggleHeatmap: () => dispatch({ type: 'toggleHeatmap' }),
-    canDownload: !!imageSrc && !!imageSize && state.results.some((r) => r !== undefined) && !isLoading,
+    canDownload: !!imageSrc && !!imageSize && hasAnswers && !isLoading,
     download,
+    canDownloadPdf: hasAnswers && !isLoading && !pdfBusy,
+    pdfBusy,
+    downloadPdf,
     exportError,
   }
 }

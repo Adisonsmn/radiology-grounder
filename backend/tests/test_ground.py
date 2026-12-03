@@ -74,3 +74,4 @@ def test_model_info_metrics_are_nested_and_null_in_mock(client: TestClient) -> N
         "dataset_total_boxes": None,
         "source": None,
     }
+    assert resp.json()["thresholds"] == {"tau_p": None, "tau_b": None}

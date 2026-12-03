@@ -29,6 +29,7 @@ from backend.schemas import (
     Metrics,
     ModelInfo,
     SentenceResult,
+    Thresholds,
 )
 from backend.translate import Translator
 
@@ -139,6 +140,8 @@ class Engine:
     # -- API -------------------------------------------------------------------------------------
     def info(self) -> ModelInfo:
         info = self._read_model_info()
+        # Same file load() uses; read here too so model-info works before the weights are loaded.
+        thresholds = getattr(self, "thresholds", None) or _read_json(self.model_dir / "thresholds.json")
         test = info.get("test_metrics") or {}
         tag = str(info.get("tag", "ft_tiny"))
         metrics = Metrics(
@@ -163,6 +166,7 @@ class Engine:
             updated=str(info.get("exported", ""))[:10],  # "2026-12-02 16:05" -> date
             # Zero-shot scores, dataset counts and notes are not in the export: backend/metrics_extra.json.
             metrics=apply_metrics_extra(metrics, self._metrics_extra),
+            thresholds=Thresholds(tau_p=thresholds.get("tau_p"), tau_b=thresholds.get("tau_b")),
         )
 
     def ground(self, image_bytes: bytes, filename: str, sentences: list[str]) -> GroundingOutput:

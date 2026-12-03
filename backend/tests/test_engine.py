@@ -218,6 +218,9 @@ def test_model_info_comes_from_export(client: TestClient) -> None:
     assert set(metrics["main"]["medrpg"].values()) == {None}
     assert metrics["per_finding_ap50"] == {}
     assert metrics["location"]["original_acc1"] is None and metrics["location"]["swapped_moved"] is None
+    # Decision thresholds straight from the export (shown in the PDF header).
+    thr = json.loads((MODEL_DIR / "thresholds.json").read_text(encoding="utf-8"))
+    assert body["thresholds"] == {"tau_p": thr["tau_p"], "tau_b": thr["tau_b"]}
 
 
 @needs_model

@@ -62,11 +62,18 @@ export const MetricsSchema = z.object({
   source: z.string().nullable(),
 })
 
+/** Decision thresholds (model thresholds.json); null in mock mode. Shown in the PDF header. */
+export const ThresholdsSchema = z.object({
+  tau_p: z.number().nullable(),
+  tau_b: z.number().nullable(),
+})
+
 export const ModelInfoSchema = z.object({
   version: z.string(),
   backbone: z.string(),
   updated: z.string(),
   metrics: MetricsSchema,
+  thresholds: ThresholdsSchema,
 })
 
 export const ModelRefSchema = z.object({
@@ -115,6 +122,7 @@ export type MethodMetrics = z.infer<typeof MethodMetricsSchema>
 export type SplitCounts = z.infer<typeof SplitCountsSchema>
 export type Metrics = z.infer<typeof MetricsSchema>
 export type ModelInfo = z.infer<typeof ModelInfoSchema>
+export type Thresholds = z.infer<typeof ThresholdsSchema>
 export type ModelRef = z.infer<typeof ModelRefSchema>
 export type ImageInfo = z.infer<typeof ImageInfoSchema>
 export type Box = z.infer<typeof BoxSchema>

@@ -49,6 +49,9 @@ export function AnalyzePage() {
         exportError={analysis.exportError}
         loading={analysis.isLoading && analysis.pendingKind === 'report'}
         isSample={analysis.isSample}
+        canDownloadPdf={analysis.canDownloadPdf}
+        pdfBusy={analysis.pdfBusy}
+        onDownloadPdf={analysis.downloadPdf}
         onNewImage={analysis.newImage}
         onReplaceFile={analysis.selectFile}
         emptyState={

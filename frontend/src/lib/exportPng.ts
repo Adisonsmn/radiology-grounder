@@ -1,13 +1,17 @@
 import type { SentenceResult } from '@/lib/api'
 import { boxColor, heatOpacity, heatRect } from '@/lib/boxes'
 
-interface ExportOptions {
+export interface AnnotatedImageOptions {
   imageSrc: string
   /** Original image size in pixels (box coordinates use this space). */
   width: number
   height: number
-  results: SentenceResult[]
+  /** Aligned with the sentence cards (index = color and label number); undefined = no result. */
+  results: (SentenceResult | undefined)[]
   heatmap: boolean
+}
+
+interface ExportOptions extends AnnotatedImageOptions {
   fileName: string
 }
 
@@ -23,10 +27,16 @@ async function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 /**
- * Render the image with every box (full opacity), number labels and, when enabled,
- * the heatmap at the original resolution, then trigger a PNG download.
+ * Render the image at its original resolution with every box (full opacity), number labels in the
+ * UI colors and, when enabled, the heatmap. Used by the PNG download and the PDF report.
  */
-export async function exportAnnotatedPng({ imageSrc, width, height, results, heatmap, fileName }: ExportOptions) {
+export async function renderAnnotatedCanvas({
+  imageSrc,
+  width,
+  height,
+  results,
+  heatmap,
+}: AnnotatedImageOptions): Promise<HTMLCanvasElement> {
   const img = await loadImage(imageSrc)
   const canvas = document.createElement('canvas')
   canvas.width = width
@@ -43,7 +53,7 @@ export async function exportAnnotatedPng({ imageSrc, width, height, results, hea
 
   if (heatmap) {
     results.forEach((result, i) => {
-      for (const box of result.boxes) {
+      for (const box of result?.boxes ?? []) {
         const r = heatRect(box)
         ctx.save()
         // Unit circle scaled to the ellipse, matching CSS `radial-gradient(closest-side, ...)`.
@@ -68,7 +78,7 @@ export async function exportAnnotatedPng({ imageSrc, width, height, results, hea
   results.forEach((result, i) => {
     const color = boxColor(i)
     const label = String(i + 1)
-    for (const box of result.boxes) {
+    for (const box of result?.boxes ?? []) {
       ctx.strokeStyle = color
       ctx.lineWidth = lineWidth
       ctx.strokeRect(box.x1, box.y1, box.x2 - box.x1, box.y2 - box.y1)
@@ -84,19 +94,28 @@ export async function exportAnnotatedPng({ imageSrc, width, height, results, hea
       ctx.fillText(label, box.x1 + padX, labelY + labelH / 2)
     }
   })
+  return canvas
+}
 
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-  if (!blob) throw new Error('PNG encoding failed')
+/** Trigger a browser download of a blob (revoked right after the click is handled). */
+export function downloadBlob(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob)
   try {
     const a = document.createElement('a')
     a.href = url
-    a.download = `${fileName.replace(/\.[^.]+$/, '')}-grounding.png`
+    a.download = fileName
     document.body.append(a)
     a.click()
     a.remove()
   } finally {
-    // Revoke after the click has been handled.
     setTimeout(() => URL.revokeObjectURL(url), 0)
   }
+}
+
+/** PNG at the original resolution with boxes, labels and (optional) heatmap. */
+export async function exportAnnotatedPng({ fileName, ...options }: ExportOptions) {
+  const canvas = await renderAnnotatedCanvas(options)
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+  if (!blob) throw new Error('PNG encoding failed')
+  downloadBlob(blob, `${fileName.replace(/\.[^.]+$/, '')}-grounding.png`)
 }

@@ -28,12 +28,19 @@ function renderPage() {
 const resultList = () => screen.queryByRole('list', { name: 'Hasil per kalimat' })
 const reportBox = () => screen.getByRole('textbox', { name: /Tempel laporan/ })
 
-describe('AnalyzePage: new analysis without reloading', () => {
+/** Paste instead of typing key by key (much faster on Windows CI-like machines). */
+async function pasteReport(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(reportBox())
+  await user.paste(REPORT)
+}
+
+// Full page renders with user-event: allow more than the 5 s default on slow machines.
+describe('AnalyzePage: new analysis without reloading', { timeout: 20_000 }, () => {
   const dom = setupDom()
 
   async function analyze(page: ReturnType<typeof renderPage>, file: File, tag: string, typeReport: boolean) {
     await page.user.upload(page.fileInput, file)
-    if (typeReport) await page.user.type(reportBox(), REPORT)
+    if (typeReport) await pasteReport(page.user)
     const before = dom.groundCalls().length
     await page.user.click(screen.getByRole('button', { name: 'Analisis' }))
     await waitFor(() => expect(dom.groundCalls()).toHaveLength(before + 1))
@@ -52,6 +59,9 @@ describe('AnalyzePage: new analysis without reloading', () => {
     expect(toolbarButtons.indexOf('Gambar baru: hapus gambar, laporan, dan hasil')).toBe(
       toolbarButtons.indexOf('Heatmap') - 1,
     )
+    // "Unduh PDF" right after "Unduh PNG", enabled once results exist.
+    expect(toolbarButtons.indexOf('Unduh PDF')).toBe(toolbarButtons.indexOf('Unduh PNG') + 1)
+    expect(screen.getByRole('button', { name: 'Unduh PDF' })).toHaveProperty('disabled', false)
 
     await page.user.click(screen.getByRole('button', { name: 'Gambar baru: hapus gambar, laporan, dan hasil' }))
 
@@ -106,10 +116,11 @@ describe('AnalyzePage: new analysis without reloading', () => {
   it('"Gambar baru" during analysis cancels the request', async () => {
     const page = renderPage()
     await page.user.upload(page.fileInput, pngFile('a.png'))
-    await page.user.type(reportBox(), REPORT)
+    await pasteReport(page.user)
     await page.user.click(screen.getByRole('button', { name: 'Analisis' }))
     await waitFor(() => expect(dom.groundCalls()).toHaveLength(1))
 
+    expect(screen.getByRole('button', { name: 'Unduh PDF' })).toHaveProperty('disabled', true) // no results yet
     await page.user.click(screen.getByRole('button', { name: 'Gambar baru: hapus gambar, laporan, dan hasil' }))
 
     expect(dom.groundCalls()[0].init?.signal?.aborted).toBe(true)

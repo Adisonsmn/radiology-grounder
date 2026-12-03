@@ -72,11 +72,19 @@ class Metrics(BaseModel):
     source: str | None = None  # which test set the numbers come from
 
 
+class Thresholds(BaseModel):
+    """Decision thresholds of the model (thresholds.json); null in mock mode."""
+
+    tau_p: float | None = None  # presence: found = presence_score >= tau_p
+    tau_b: float | None = None  # box: keep boxes with score >= tau_b
+
+
 class ModelInfo(BaseModel):
     version: str
     backbone: str
     updated: str  # ISO date, e.g. "2026-12-01"
     metrics: Metrics = Field(default_factory=Metrics)
+    thresholds: Thresholds = Field(default_factory=Thresholds)
 
 
 class ModelRef(BaseModel):

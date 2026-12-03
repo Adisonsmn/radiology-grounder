@@ -59,6 +59,8 @@ Change both together.
   (committed, aggregate numbers only, never patient data). medrpg, per_finding_ap50 and
   location.original_acc1/swapped_moved stay null (phase-1 numbers are not the final model's).
   The UI hides rows/columns/cards whose values are all null once model info has loaded.
+  Also `thresholds: {"tau_p": float|null, "tau_b": float|null}` (model: `thresholds.json`; mock: nulls),
+  shown in the PDF report header.
 - `POST /api/ground` (multipart): `image` (PNG/JPG/DICOM file), `sentences` (JSON array string).
 
 ```json
@@ -144,6 +146,17 @@ default light hover color).
 - Images stay in browser memory as object URLs (`useObjectUrl`, revoked on change). Never put the image or
   the report in localStorage/sessionStorage.
 - Heatmap is drawn from box geometry × score (`heatRect`/`heatOpacity` in `boxes.ts`), not from the model.
+- "Unduh PDF" (viewer toolbar, right of "Unduh PNG", enabled when results exist): built fully in the browser,
+  no API request (model info comes from the `modelInfoQuery` cache, prefetched by `useAnalysis`).
+  `src/lib/exportPdf.ts` is dynamically imported (own chunk with jsPDF; never import jspdf statically).
+  Pure data in `pdfReport.ts` (rows, header lines, file name `radiology-grounding-YYYYMMDD-HHmm.pdf`, texts),
+  layout in `pdfDocument.ts` (A4, 15 mm margin, table repeats its header row, footer disclaimer + "Halaman X
+  dari Y", sample-image attribution when `isSample`, 45° watermark at 7% opacity drawn last on every page).
+  The image is re-rendered at original resolution by `renderAnnotatedCanvas` (shared with the PNG export).
+  Never put the file name or any metadata in the PDF. Phrases from "Cari frasa lain" (cards after
+  `reportCount`) are marked "(frasa tambahan)". Fonts: `src/assets/fonts/` Noto Sans Regular/Bold subsets
+  with ≤ ≥ ↔ ≈ ≠ merged from Noto Sans Math (OFL, see `README.md` + `OFL.txt` there); a new character in
+  PDF text must exist in these subsets. `pdfDocument.test.ts` extracts text with pdfjs-dist (devDependency).
 - `ApiError.kind`: `network` (fetch failed, 502/503/504, or 5xx without our JSON body) vs `http` (backend `detail`).
 
 ## Rules

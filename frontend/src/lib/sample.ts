@@ -18,6 +18,7 @@ export const TEASER_IMAGE_URL = '/sample/cardiomegaly.png'
 
 /** Credit for public/sample/cardiomegaly.png (CC BY-SA 3.0 requires it wherever the image is shown). */
 export const SAMPLE_CREDIT = {
+  title: 'Cardiomegalia.JPG',
   author: 'SCiardullo',
   license: 'CC BY-SA 3.0',
   licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',

@@ -24,6 +24,10 @@ interface XrayViewerProps {
   onToggleHeatmap: () => void
   canDownload: boolean
   onDownload: () => void
+  /** "Unduh PDF": enabled only when there are results. */
+  canDownloadPdf: boolean
+  pdfBusy: boolean
+  onDownloadPdf: () => void
   exportError: string | null
   loading: boolean
   /** The bundled sample image is shown: its attribution goes in the status bar. */
@@ -66,6 +70,9 @@ function Toolbar(props: {
   onToggleHeatmap: () => void
   canDownload: boolean
   onDownload: () => void
+  canDownloadPdf: boolean
+  pdfBusy: boolean
+  onDownloadPdf: () => void
   onNewImage: () => void
 }) {
   const { zoomIn, zoomOut } = useControls()
@@ -103,6 +110,15 @@ function Toolbar(props: {
         </IconButton>
         <button type="button" onClick={props.onDownload} disabled={!props.canDownload} className={cn(controlClass, 'px-3.5')}>
           Unduh PNG
+        </button>
+        <button
+          type="button"
+          onClick={props.onDownloadPdf}
+          disabled={!props.canDownloadPdf}
+          aria-busy={props.pdfBusy}
+          className={cn(controlClass, 'px-3.5')}
+        >
+          {props.pdfBusy ? 'Membuat PDF…' : 'Unduh PDF'}
         </button>
       </div>
     </div>
@@ -193,6 +209,9 @@ export function XrayViewer(props: XrayViewerProps) {
           onToggleHeatmap={props.onToggleHeatmap}
           canDownload={props.canDownload}
           onDownload={props.onDownload}
+          canDownloadPdf={props.canDownloadPdf}
+          pdfBusy={props.pdfBusy}
+          onDownloadPdf={props.onDownloadPdf}
           onNewImage={props.onNewImage}
         />
 
