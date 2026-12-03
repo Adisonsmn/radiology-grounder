@@ -3,6 +3,7 @@ import { PhraseSearch } from '@/components/analyze/PhraseSearch'
 import { SentenceCard } from '@/components/analyze/SentenceCard'
 import { Textarea } from '@/components/ui/textarea'
 import type { Analysis } from '@/hooks/useAnalysis'
+import { sentenceHint } from '@/lib/splitSentences'
 
 interface ReportPanelProps {
   analysis: Analysis
@@ -68,7 +69,7 @@ export function ReportPanel({ analysis: a, onReplaceImage }: ReportPanelProps) {
             Analisis
           </button>
           <p id={helpId} aria-live="polite" className="-mt-1.5 text-[13px] text-text-muted">
-            {a.reportProblem ?? `${a.draftSentences.length} kalimat akan dianalisis.`}
+            {sentenceHint(a.draftSentences.length, a.reportProblem, a.file !== null)}
           </p>
         </>
       ) : (
