@@ -10,7 +10,6 @@ import { SectionHeading } from '@/components/layout/SectionHeading'
 import {
   DATASET_COLUMNS,
   DATASET_ROWS,
-  datasetKey,
   findingRows,
   FULL_METRIC_COLUMNS,
   locationRows,
@@ -69,8 +68,7 @@ export function AboutPage() {
             rowHeader="Split"
             rows={DATASET_ROWS}
             columns={DATASET_COLUMNS}
-            metrics={metrics}
-            metricKey={datasetKey}
+            values={metrics?.dataset}
             placeholder="[jumlah]"
             minWidthClass="min-w-[480px]"
           />
@@ -89,19 +87,19 @@ export function AboutPage() {
           rowHeader="Model"
           rows={MODEL_ROWS}
           columns={FULL_METRIC_COLUMNS}
-          metrics={metrics}
+          values={metrics?.main}
           minWidthClass="min-w-[720px]"
         />
         <div className="mt-6 grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-5">
           <StatCard
             title="Per jenis temuan"
             description="AP50 untuk temuan yang paling sering muncul"
-            rows={findingRows(metrics)}
+            rows={findingRows(metrics?.per_finding_ap50)}
           />
           <StatCard
             title="Tes sensitivitas lokasi"
             description="Kata lokasi di kalimat ditukar (kiri ↔ kanan, atas ↔ bawah). Model yang memahami lokasi seharusnya ikut memindahkan box-nya."
-            rows={locationRows(metrics)}
+            rows={locationRows(metrics?.location)}
           />
         </div>
       </Container>

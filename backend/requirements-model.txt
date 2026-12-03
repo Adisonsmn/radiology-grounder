@@ -1,7 +1,6 @@
 # Real model dependencies (GROUNDER_MODE=model). NOT needed for mock mode.
-# Install later: pip install -r backend/requirements-model.txt
+# Install later: pip install -r backend/requirements.txt -r backend/requirements-model.txt
 # For CUDA builds of torch, follow https://pytorch.org/get-started/locally/
+# (pydicom/numpy for DICOM decoding are already in requirements.txt.)
 torch
 transformers==4.57.6
-pydicom
-pillow

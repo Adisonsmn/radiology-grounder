@@ -12,7 +12,12 @@ in mock mode (`backend/engine_mock.py`).
 - `backend/api.py` `build_app(engine, static_dir)`: API routes + serves `frontend/dist` with SPA fallback.
 - Engines (`MockEngine`, `Engine`) share one interface: `mode`, `info() -> ModelInfo`,
   `ground(image_bytes, filename, sentences) -> GroundingOutput`.
-- Model deps live in `backend/requirements-model.txt` (torch, transformers==4.57.6, pydicom, pillow).
+- Base deps in `backend/requirements.txt` include pydicom + numpy (DICOM uploads work in mock mode too).
+  Model deps live in `backend/requirements-model.txt` (torch, transformers==4.57.6).
+- `backend/imaging.py` `load_image(bytes, filename) -> PIL.Image` ("L", 8-bit, no metadata): PNG/JPG get EXIF
+  orientation applied; DICOM reads only pixel_array -> modality LUT -> VOI LUT/window -> MONOCHROME1 inversion ->
+  min-max to 0..255. Never return, log or echo DICOM tags. Missing pydicom -> `DicomUnavailableError` -> 400.
+  Both engines must decode through `load_image`.
 - Frontend: Vite + React + TS, React Router v8, Tailwind v4, shadcn/ui (radix base, `cn` package),
   TanStack Query, Zod v4, react-zoom-pan-pinch. Dev server proxies `/api` -> `http://localhost:8000`.
   Add shadcn components with `npx shadcn add <name>` inside `frontend/` (CLI is a devDependency).
@@ -25,7 +30,11 @@ Defined in `backend/schemas.py`; mirrored as TS types + Zod schemas in `frontend
 Change both together.
 
 - `GET /api/health` -> `{"status":"ok","mode":"mock"|"model"}`
-- `GET /api/model-info` -> `{"version":"v1","backbone":"swin-t","updated":"2026-12-01","metrics":{}}`
+- `GET /api/model-info` -> `{"version":"v1","backbone":"swin-t","updated":"2026-12-01","metrics":{...}}`
+  with nested metrics, every value `float | int | null` (null = not measured, UI shows `[nilai]`/`[jumlah]`):
+  `main.{ours,zero_shot,medrpg}.{ap50,ap50_95,acc1,miou,abstain_acc,auroc}`,
+  `dataset.{train,val,test}.{studies,sentences,boxes}`, `per_finding_ap50: {<label>: value}`,
+  `location.{original_acc1,swapped_moved,zero_shot_swapped_moved}`. MockEngine returns all null (`{}` findings).
 - `POST /api/ground` (multipart): `image` (PNG/JPG/DICOM file), `sentences` (JSON array string).
 
 ```json
@@ -47,7 +56,7 @@ Change both together.
 - Box coordinates are pixels of the ORIGINAL image; the frontend converts to % (`src/lib/boxes.ts`).
 - Upload validation: only `.png/.jpg/.jpeg/.dcm`, max 20 MB. Errors return `{"detail": "<Indonesian message>"}`
   with 400 (bad input) / 413 (too large).
-- Mock: image size via Pillow, fixed relative boxes per sentence index, `found=false` for sentences
+- Mock: image size via `load_image`, fixed relative boxes per sentence index, `found=false` for sentences
   starting with "tidak tampak", 600 ms delay.
 
 ## Design tokens
@@ -81,14 +90,19 @@ default light hover color).
 
 - `src/components/layout/`: AppLayout (navbar, `<main>`, footer via route `handle: { footer: true }`),
   Navbar, Footer, Container (widths: text 760 / grid 960 / wide 1040), PageBadge, SectionHeading,
-  Disclaimer, MetricsTable.
-- Evaluation numbers come from `ModelInfo.metrics` using the key convention in `src/lib/metrics.ts`
-  (`ours/ap50`, `dataset/train/studies`, `finding_ap50/<label>`, `location/<test>`); missing keys show `[nilai]`.
+  Disclaimer, MetricsTable (takes a row -> column -> value object, e.g. `metrics.main` or `metrics.dataset`),
+  PageSkeleton (Suspense fallback).
+- Evaluation table layouts (rows/columns, findings and location rows) live in `src/lib/metrics.ts`.
+- `/about` and `/analyze` are `React.lazy` pages (`src/pages/lazyPages.ts`) wrapped in `<Suspense>` in
+  `router.tsx`. Vendor chunks (react / router / data) are split in `vite.config.ts` to keep every chunk
+  under 500 kB; only list libraries every page needs there.
 - `design/*.dc.html` are mockups from a design tool: visual reference only, never copy their syntax.
 - `VITE_REPO_URL` (see `frontend/.env.example`) controls the "Kode" button; hidden when empty.
 - No PadChest-GR images in the UI. Teaser uses a drawn placeholder until a licensed image is in `public/sample/`.
   `VITE_SAMPLE_IMAGE_URL` enables the "Pakai gambar contoh" link on /analyze.
-- `/analyze` (lazy-loaded route, `handle: { workspace: true }` = full-width navbar, viewport-tall on lg):
+- Sentence card scores: found = best box score ("skor box"), not found = `presence_score` ("skor keberadaan");
+  the word "skor" has a tooltip explaining the difference (also wired via `aria-describedby`).
+- `/analyze` (`handle: { workspace: true }` = full-width navbar, viewport-tall on lg):
   all state lives in `src/hooks/useAnalysis.ts` (useReducer + TanStack `useMutation`); components in
   `src/components/analyze/` (Dropzone, XrayViewer, BoxOverlay, HeatmapOverlay, LoadingOverlay,
   ReportPanel, SentenceCard, PhraseSearch, ErrorAlert). Report text is split by `src/lib/splitSentences.ts`.

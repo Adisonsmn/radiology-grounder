@@ -46,3 +46,17 @@ def test_ground_mock_response_matches_schema(client: TestClient) -> None:
     assert not negated.found and negated.boxes == []
     assert negated.query_en == "no pneumothorax"
     assert body.model.version == "v1" and body.model.backbone == "swin-t"
+
+
+def test_model_info_metrics_are_nested_and_null_in_mock(client: TestClient) -> None:
+    resp = client.get("/api/model-info")
+    assert resp.status_code == 200
+    metrics = resp.json()["metrics"]
+    method = {"ap50": None, "ap50_95": None, "acc1": None, "miou": None, "abstain_acc": None, "auroc": None}
+    split = {"studies": None, "sentences": None, "boxes": None}
+    assert metrics == {
+        "main": {"ours": method, "zero_shot": method, "medrpg": method},
+        "dataset": {"train": split, "val": split, "test": split},
+        "per_finding_ap50": {},
+        "location": {"original_acc1": None, "swapped_moved": None, "zero_shot_swapped_moved": None},
+    }

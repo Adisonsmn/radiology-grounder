@@ -3,8 +3,8 @@
 import re
 import time
 
-from backend.imaging import read_image_size
-from backend.schemas import Box, GroundingOutput, ImageInfo, ModelInfo, SentenceResult
+from backend.imaging import load_image
+from backend.schemas import Box, GroundingOutput, ImageInfo, Metrics, ModelInfo, SentenceResult
 
 # Fixed relative boxes (x1, y1, x2, y2 as fractions of width/height), cycled per sentence.
 _RELATIVE_BOXES: list[tuple[float, float, float, float]] = [
@@ -70,10 +70,12 @@ class MockEngine:
         self.delay_s = delay_s
 
     def info(self) -> ModelInfo:
-        return ModelInfo(version="v1", backbone="swin-t", updated="2026-12-01", metrics={})
+        # All metrics null: the UI shows placeholders until real evaluation numbers exist.
+        return ModelInfo(version="v1", backbone="swin-t", updated="2026-12-01", metrics=Metrics())
 
     def ground(self, image_bytes: bytes, filename: str, sentences: list[str]) -> GroundingOutput:
-        width, height = read_image_size(image_bytes, filename)
+        # Decode exactly like the real engine will, so mock mode validates uploads the same way.
+        width, height = load_image(image_bytes, filename).size
         time.sleep(self.delay_s)  # make the loading state visible in the UI
 
         results: list[SentenceResult] = []

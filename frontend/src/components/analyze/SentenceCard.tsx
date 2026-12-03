@@ -1,3 +1,5 @@
+import { type ReactNode, useId } from 'react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { CardState } from '@/hooks/useAnalysis'
 import type { SentenceResult } from '@/lib/api'
 import { boxColorVar } from '@/lib/boxes'
@@ -13,20 +15,51 @@ interface SentenceCardProps {
   onSelect: () => void
 }
 
-function statusText(state: CardState, result: SentenceResult | undefined): string {
-  if (state === 'pending') return 'Menunggu hasil…'
-  if (state === 'unanalyzed' || !result) return 'Belum dianalisis'
-  if (!result.found) return `Tidak ditemukan di gambar · skor ${formatScore(result.presence_score)}`
-  // Score of the best box; fall back to presence when the model returned no box.
-  const best = result.boxes.reduce((max, b) => Math.max(max, b.score), 0)
+const SCORE_HELP =
+  'Skor box menilai seberapa tepat kotak menunjuk lokasi temuan, sedangkan skor keberadaan menilai seberapa yakin model bahwa temuan itu ada di gambar.'
+
+interface ScoredStatus {
+  prefix: string
+  /** "box" or "keberadaan", shown after the word "skor". */
+  kind: string
+  value: number
+}
+
+function scoredStatus(result: SentenceResult): ScoredStatus {
+  if (!result.found) return { prefix: 'Tidak ditemukan', kind: 'keberadaan', value: result.presence_score }
   const areas = result.boxes.length > 1 ? ` · ${result.boxes.length} area` : ''
-  return `Ditemukan${areas} · skor ${formatScore(result.boxes.length ? best : result.presence_score)}`
+  if (result.boxes.length === 0) {
+    // Found without a box should not happen; show the presence score instead of a fake box score.
+    return { prefix: `Ditemukan${areas}`, kind: 'keberadaan', value: result.presence_score }
+  }
+  const best = result.boxes.reduce((max, b) => Math.max(max, b.score), 0)
+  return { prefix: `Ditemukan${areas}`, kind: 'box', value: best }
 }
 
 export function SentenceCard({ index, sentence, result, state, active, onSelect }: SentenceCardProps) {
   const done = state === 'done' && result !== undefined
   const found = done && result.found
   const number = index + 1
+  const helpId = useId()
+
+  let status: ReactNode
+  if (state === 'pending') status = 'Menunggu hasil…'
+  else if (!done) status = 'Belum dianalisis'
+  else {
+    const { prefix, kind, value } = scoredStatus(result)
+    status = (
+      <>
+        {prefix} ·{' '}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="cursor-help underline decoration-dotted underline-offset-2">skor</span>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-64 text-balance">{SCORE_HELP}</TooltipContent>
+        </Tooltip>{' '}
+        {kind} {formatScore(value)}
+      </>
+    )
+  }
 
   const chip = (
     <span
@@ -46,7 +79,7 @@ export function SentenceCard({ index, sentence, result, state, active, onSelect 
       <span className="sr-only">Kalimat {number}: </span>
       <span className="text-[15px] leading-normal break-words text-text">{sentence}</span>
       <span className={cn('text-[13px]', found ? 'text-accent-dark' : 'text-text-muted')}>
-        {statusText(state, result)}
+        {status}
       </span>
     </span>
   )
@@ -66,6 +99,8 @@ export function SentenceCard({ index, sentence, result, state, active, onSelect 
     <button
       type="button"
       aria-pressed={active}
+      // The tooltip only opens on hover, so screen readers get the explanation here.
+      aria-describedby={helpId}
       onClick={onSelect}
       className={cn(
         base,
@@ -76,6 +111,9 @@ export function SentenceCard({ index, sentence, result, state, active, onSelect 
     >
       {chip}
       {body}
+      <span id={helpId} hidden>
+        {SCORE_HELP}
+      </span>
     </button>
   )
 }

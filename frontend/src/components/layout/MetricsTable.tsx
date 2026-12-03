@@ -1,31 +1,30 @@
-import { formatMetric, modelMetricKey, type Metrics, type TableColumn, type TableRow } from '@/lib/metrics'
+import type { MetricValue } from '@/lib/api'
+import { formatMetric, type TableColumn, type TableRow } from '@/lib/metrics'
 import { cn } from '@/lib/utils'
 
-interface MetricsTableProps {
+interface MetricsTableProps<R extends string, C extends string> {
   /** Accessible name of the table (visually hidden). */
   caption: string
   /** Header of the first column, e.g. "Model" or "Split". */
   rowHeader: string
-  rows: TableRow[]
-  columns: TableColumn[]
-  /** Flat metrics from `ModelInfo.metrics`; missing keys show `placeholder`. */
-  metrics?: Metrics
-  metricKey?: (row: string, column: string) => string
+  rows: TableRow<R>[]
+  columns: TableColumn<C>[]
+  /** Row -> column -> value, e.g. `metrics.main` or `metrics.dataset`. null/missing shows `placeholder`. */
+  values?: Record<R, Record<C, MetricValue>>
   placeholder?: string
   /** Minimum table width before the wrapper scrolls horizontally, e.g. "min-w-[520px]". */
   minWidthClass?: string
 }
 
-export function MetricsTable({
+export function MetricsTable<R extends string, C extends string>({
   caption,
   rowHeader,
   rows,
   columns,
-  metrics,
-  metricKey = modelMetricKey,
+  values,
   placeholder = '[nilai]',
   minWidthClass = 'min-w-[520px]',
-}: MetricsTableProps) {
+}: MetricsTableProps<R, C>) {
   return (
     // Focusable region so keyboard users can scroll the table on small screens.
     <div role="region" aria-label={caption} tabIndex={0} className="overflow-x-auto rounded-xl border border-border">
@@ -54,7 +53,7 @@ export function MetricsTable({
                   key={col.key}
                   className={cn('px-4 py-3 tabular-nums', row.emphasis ? 'text-text' : 'text-text-muted')}
                 >
-                  {formatMetric(metrics?.[metricKey(row.key, col.key)], placeholder)}
+                  {formatMetric(values?.[row.key]?.[col.key], placeholder)}
                 </td>
               ))}
             </tr>

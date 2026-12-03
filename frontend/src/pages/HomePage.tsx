@@ -15,7 +15,7 @@ const REPO_URL = import.meta.env.VITE_REPO_URL?.trim()
 const STEPS = [
   {
     title: 'Unggah rontgen',
-    body: 'Format PNG, JPG, atau DICOM. Metadata pasien dihapus dan gambar tidak disimpan.',
+    body: 'Format PNG, JPG, atau DICOM. Hanya data piksel yang diproses. File dan metadata tidak disimpan.',
   },
   {
     title: 'Tempel laporan',
@@ -121,7 +121,7 @@ export function HomePage() {
           rowHeader="Model"
           rows={MODEL_ROWS}
           columns={HOME_METRIC_COLUMNS}
-          metrics={info.data?.metrics}
+          values={info.data?.metrics.main}
         />
         <p className="mt-2.5 text-center text-[13px] text-text-muted">
           Dievaluasi pada split test PadChest-GR. Rincian per temuan ada di halaman{' '}

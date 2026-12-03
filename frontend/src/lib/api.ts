@@ -11,11 +11,49 @@ export const HealthResponseSchema = z.object({
   mode: EngineModeSchema,
 })
 
+/** null = not measured yet; the UI shows a placeholder such as "[nilai]". */
+export const MetricValueSchema = z.number().nullable()
+
+export const MethodMetricsSchema = z.object({
+  ap50: MetricValueSchema,
+  ap50_95: MetricValueSchema,
+  acc1: MetricValueSchema,
+  miou: MetricValueSchema,
+  abstain_acc: MetricValueSchema,
+  auroc: MetricValueSchema,
+})
+
+export const SplitCountsSchema = z.object({
+  studies: MetricValueSchema,
+  sentences: MetricValueSchema,
+  boxes: MetricValueSchema,
+})
+
+export const MetricsSchema = z.object({
+  main: z.object({
+    ours: MethodMetricsSchema,
+    zero_shot: MethodMetricsSchema,
+    medrpg: MethodMetricsSchema,
+  }),
+  dataset: z.object({
+    train: SplitCountsSchema,
+    val: SplitCountsSchema,
+    test: SplitCountsSchema,
+  }),
+  /** Finding label -> AP50. */
+  per_finding_ap50: z.record(z.string(), MetricValueSchema),
+  location: z.object({
+    original_acc1: MetricValueSchema,
+    swapped_moved: MetricValueSchema,
+    zero_shot_swapped_moved: MetricValueSchema,
+  }),
+})
+
 export const ModelInfoSchema = z.object({
   version: z.string(),
   backbone: z.string(),
   updated: z.string(),
-  metrics: z.record(z.string(), z.number()),
+  metrics: MetricsSchema,
 })
 
 export const ModelRefSchema = z.object({
@@ -58,6 +96,10 @@ export const ErrorResponseSchema = z.object({
 
 export type EngineMode = z.infer<typeof EngineModeSchema>
 export type HealthResponse = z.infer<typeof HealthResponseSchema>
+export type MetricValue = z.infer<typeof MetricValueSchema>
+export type MethodMetrics = z.infer<typeof MethodMetricsSchema>
+export type SplitCounts = z.infer<typeof SplitCountsSchema>
+export type Metrics = z.infer<typeof MetricsSchema>
 export type ModelInfo = z.infer<typeof ModelInfoSchema>
 export type ModelRef = z.infer<typeof ModelRefSchema>
 export type ImageInfo = z.infer<typeof ImageInfoSchema>

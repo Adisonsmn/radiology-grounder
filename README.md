@@ -49,7 +49,7 @@ Ganti mode lewat environment variable:
 ```powershell
 $env:GROUNDER_MODE = "model"                         # default: mock
 $env:GROUNDER_MODEL_DIR = "models\grounding-dino"    # folder save_pretrained
-pip install -r backend\requirements-model.txt         # torch, transformers, pydicom
+pip install -r backend\requirements-model.txt         # torch, transformers
 ```
 
 (Mode `model` masih stub dan mengembalikan 501.)
@@ -101,3 +101,5 @@ npm test                   # frontend (Vitest)
 BIMCV memiliki lisensi yang melarang redistribusi, dan bobot yang dilatih darinya
 diperlakukan sama. Simpan bobot di `models/` dan data di `data/` (keduanya sudah di
 `.gitignore`). Upload pengguna diproses di memori dan tidak pernah disimpan ke disk.
+Dari file DICOM hanya data piksel yang dipakai; metadata (nama pasien, ID, tanggal) tidak
+dikembalikan, dicatat, maupun disimpan. Untuk test hanya dipakai DICOM sintetis buatan pydicom.

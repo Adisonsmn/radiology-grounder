@@ -1,7 +1,9 @@
+import { Suspense } from 'react'
 import { createBrowserRouter } from 'react-router'
 import { AppLayout, ContainedLayout, type RouteHandle } from '@/components/layout/AppLayout'
-import { AboutPage } from '@/pages/AboutPage'
+import { PageSkeleton } from '@/components/layout/PageSkeleton'
 import { HomePage } from '@/pages/HomePage'
+import { AboutPage, AnalyzePage } from '@/pages/lazyPages'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 
 const withFooter: RouteHandle = { footer: true }
@@ -12,12 +14,23 @@ export const router = createBrowserRouter([
     element: <AppLayout />,
     children: [
       { path: '/', element: <HomePage />, handle: withFooter },
-      { path: '/about', element: <AboutPage />, handle: withFooter },
+      {
+        path: '/about',
+        handle: withFooter,
+        element: (
+          <Suspense fallback={<PageSkeleton />}>
+            <AboutPage />
+          </Suspense>
+        ),
+      },
       {
         path: '/analyze',
         handle: workspace,
-        // Code-split: the viewer and zoom library load only when this page is opened.
-        lazy: () => import('@/pages/AnalyzePage').then((m) => ({ Component: m.AnalyzePage })),
+        element: (
+          <Suspense fallback={<PageSkeleton variant="workspace" />}>
+            <AnalyzePage />
+          </Suspense>
+        ),
       },
       {
         element: <ContainedLayout />,

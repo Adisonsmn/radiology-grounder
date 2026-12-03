@@ -5,7 +5,7 @@ STUB: same interface as MockEngine. Requires `pip install -r backend/requirement
 
 from pathlib import Path
 
-from backend.schemas import GroundingOutput, ModelInfo
+from backend.schemas import GroundingOutput, Metrics, ModelInfo
 
 
 class Engine:
@@ -22,10 +22,12 @@ class Engine:
 
     def info(self) -> ModelInfo:
         # TODO: read version/backbone/metrics from a metadata file stored next to the weights.
-        return ModelInfo(version="v1", backbone="swin-t", updated="2026-12-01", metrics={})
+        #       (shape: backend.schemas.Metrics; unknown values stay null).
+        return ModelInfo(version="v1", backbone="swin-t", updated="2026-12-01", metrics=Metrics())
 
     def ground(self, image_bytes: bytes, filename: str, sentences: list[str]) -> GroundingOutput:
-        # TODO: decode PNG/JPG with Pillow, DICOM with pydicom (apply windowing, convert to RGB).
+        # TODO: image = backend.imaging.load_image(image_bytes, filename).convert("RGB")
+        #       (pixels only; DICOM windowing and 8-bit normalization are done there).
         # TODO: translate each sentence to an English query (query_en).
         # TODO: run the model per sentence, compute presence_score, keep boxes above threshold.
         # TODO: rescale boxes to ORIGINAL image pixels (post_process with target_sizes=(h, w)).

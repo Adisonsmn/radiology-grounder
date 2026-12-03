@@ -15,7 +15,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.formparsers import MultiPartParser
 
-from backend.imaging import ImageDecodeError
+from backend.imaging import DicomUnavailableError, ImageDecodeError
 from backend.schemas import (
     EngineMode,
     ErrorResponse,
@@ -40,6 +40,11 @@ MultiPartParser.spool_max_size = MAX_REQUEST_BYTES
 
 MSG_TOO_LARGE = "Ukuran file melebihi batas 20 MB."
 MSG_BAD_TYPE = "Format file tidak didukung. Gunakan PNG, JPG, JPEG, atau DICOM (.dcm)."
+MSG_BAD_IMAGE = "File tidak dapat dibaca sebagai gambar rontgen yang valid."
+MSG_NO_DICOM = (
+    "Server belum mendukung DICOM karena paket pydicom belum terpasang. "
+    "Unggah gambar PNG atau JPG, atau pasang pydicom di server."
+)
 
 
 class GroundingEngine(Protocol):
@@ -119,8 +124,10 @@ def build_app(engine: GroundingEngine, static_dir: str | Path | None = None) -> 
         started = time.perf_counter()
         try:
             output = await run_in_threadpool(engine.ground, data, filename, sentence_list)
+        except DicomUnavailableError:
+            raise HTTPException(400, MSG_NO_DICOM)
         except ImageDecodeError:
-            raise HTTPException(400, "File tidak dapat dibaca sebagai gambar rontgen yang valid.")
+            raise HTTPException(400, MSG_BAD_IMAGE)
         except NotImplementedError:
             raise HTTPException(501, "Mode model belum tersedia.")
         latency_ms = round((time.perf_counter() - started) * 1000)
