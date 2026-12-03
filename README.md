@@ -38,6 +38,16 @@ pip install -r backend\requirements.txt
 uvicorn backend.main:app --reload
 ```
 
+`requirements.txt` sudah memuat `pydicom` dan `numpy`, sehingga upload DICOM tanpa
+kompresi langsung didukung (juga di mode mock dan di Modal).
+
+**Opsional:** DICOM terkompresi (JPEG, JPEG-LS, JPEG 2000) butuh plugin dekoder pydicom.
+Tanpa plugin ini, file seperti itu ditolak dengan galat 400.
+
+```powershell
+pip install pylibjpeg pylibjpeg-openjpeg
+```
+
 Cek: buka <http://localhost:8000/api/health> → `{"status":"ok","mode":"mock"}`.
 Dokumentasi API: <http://localhost:8000/api/docs>.
 
