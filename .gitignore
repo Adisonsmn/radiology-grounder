@@ -9,9 +9,14 @@ data/
 padchest*
 *.dcm
 
+# Design mockups (local reference only)
+design/
+design-reference.zip
+
 # Secrets
 .env
 .env.*
+!.env.example
 
 # Python
 __pycache__/

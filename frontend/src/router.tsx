@@ -1,18 +1,25 @@
 import { createBrowserRouter } from 'react-router'
-import { Layout } from '@/components/Layout'
+import { AppLayout, ContainedLayout, type RouteHandle } from '@/components/layout/AppLayout'
 import { AboutPage } from '@/pages/AboutPage'
 import { AnalyzePage } from '@/pages/AnalyzePage'
 import { HomePage } from '@/pages/HomePage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 
+const withFooter: RouteHandle = { footer: true }
+
 export const router = createBrowserRouter([
   {
-    element: <Layout />,
+    element: <AppLayout />,
     children: [
-      { path: '/', element: <HomePage /> },
-      { path: '/analyze', element: <AnalyzePage /> },
-      { path: '/about', element: <AboutPage /> },
-      { path: '*', element: <NotFoundPage /> },
+      { path: '/', element: <HomePage />, handle: withFooter },
+      { path: '/about', element: <AboutPage />, handle: withFooter },
+      {
+        element: <ContainedLayout />,
+        children: [
+          { path: '/analyze', element: <AnalyzePage /> },
+          { path: '*', element: <NotFoundPage /> },
+        ],
+      },
     ],
   },
 ])

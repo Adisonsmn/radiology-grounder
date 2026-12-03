@@ -67,6 +67,12 @@ npm run dev
 Buka <http://localhost:5173>. Request `/api` di-proxy ke `http://localhost:8000`,
 jadi backend harus berjalan.
 
+Tombol "Kode" di Beranda memakai `VITE_REPO_URL` dan disembunyikan bila kosong:
+
+```powershell
+Copy-Item frontend\.env.example frontend\.env   # lalu sesuaikan isinya bila perlu
+```
+
 ## Build produksi (disajikan FastAPI)
 
 ```powershell

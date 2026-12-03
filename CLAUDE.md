@@ -63,6 +63,22 @@ default light hover color).
 - box colors per sentence (cycled): `#3fc1c9`, `#f08a24`, `#f28fb8`, `#a98bf5`, `#7bd88f`
   (also in `frontend/src/lib/boxes.ts`)
 - warning-bg `#fdf6e7`, warning-text `#5c3d00`, danger-bg `#fdecec`, danger-text `#7a1f1f`
+- Added from the page designs (`design/*.dc.html`): accent-border `#9fd8dc`, text-secondary `#424a53`,
+  text-subtle `#8c959f` (icons only), border-strong `#c9ced4`, divider `#eef0f2`,
+  surface-inverse `#1f2328` / -hover `#2b2b2b`, viewer-text-muted `#9aa4ae`, viewer-placeholder `#2a2f35`,
+  box-1-ink `#062b2e`, box-2-ink `#1f1306`, box-2-text `#8a4a0b`, warning-border `#f0d9a8`, warning-icon `#8a5a00`
+- Never hardcode hex colors in components; add a token instead.
+
+## Frontend structure
+
+- `src/components/layout/`: AppLayout (navbar, `<main>`, footer via route `handle: { footer: true }`),
+  Navbar, Footer, Container (widths: text 760 / grid 960 / wide 1040), PageBadge, SectionHeading,
+  Disclaimer, MetricsTable.
+- Evaluation numbers come from `ModelInfo.metrics` using the key convention in `src/lib/metrics.ts`
+  (`ours/ap50`, `dataset/train/studies`, `finding_ap50/<label>`, `location/<test>`); missing keys show `[nilai]`.
+- `design/*.dc.html` are mockups from a design tool: visual reference only, never copy their syntax.
+- `VITE_REPO_URL` (see `frontend/.env.example`) controls the "Kode" button; hidden when empty.
+- No PadChest-GR images in the UI. Teaser uses a drawn placeholder until a licensed image is in `public/sample/`.
 
 ## Rules
 

@@ -15,16 +15,26 @@
   --accent-soft: #e3f4f5;
   --accent-foreground: #ffffff;
 
+  --accent-border: #9fd8dc; /* outline of highlighted teal cards */
+
   /* Text & surfaces */
   --text: #1f2328;
+  --text-secondary: #424a53; /* subtitles and supporting body copy */
   --text-muted: #57606a;
+  --text-subtle: #8c959f; /* decorative icons and chevrons only, not body text */
   --border: #e6e8eb;
+  --border-strong: #c9ced4; /* dashed "not found" outlines */
+  --divider: #eef0f2; /* row separators inside cards */
   --surface-muted: #f6f8fa;
+  --surface-inverse: #1f2328; /* dark pill button */
+  --surface-inverse-hover: #2b2b2b;
 
   /* Image viewer (dark) */
   --viewer-bg: #111417;
   --viewer-border: #262b31;
   --viewer-text: #e6e8eb;
+  --viewer-text-muted: #9aa4ae;
+  --viewer-placeholder: #2a2f35; /* placeholder silhouette until a licensed sample image exists */
 
   /* One color per report sentence (cycled) */
   --box-1: #3fc1c9;
@@ -32,9 +42,15 @@
   --box-3: #f28fb8;
   --box-4: #a98bf5;
   --box-5: #7bd88f;
+  /* Label text drawn on a filled box color, and readable status text on white */
+  --box-1-ink: #062b2e;
+  --box-2-ink: #1f1306;
+  --box-2-text: #8a4a0b;
 
   /* Feedback */
   --warning-bg: #fdf6e7;
+  --warning-border: #f0d9a8;
+  --warning-icon: #8a5a00;
   --warning-text: #5c3d00;
   --danger-bg: #fdecec;
   --danger-text: #7a1f1f;
@@ -66,23 +82,37 @@
   --color-accent-dark: var(--accent-dark);
   --color-accent-soft: var(--accent-soft);
   --color-accent-foreground: var(--accent-foreground);
+  --color-accent-border: var(--accent-border);
 
   --color-text: var(--text);
+  --color-text-secondary: var(--text-secondary);
   --color-text-muted: var(--text-muted);
+  --color-text-subtle: var(--text-subtle);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-divider: var(--divider);
   --color-surface-muted: var(--surface-muted);
+  --color-surface-inverse: var(--surface-inverse);
+  --color-surface-inverse-hover: var(--surface-inverse-hover);
 
   --color-viewer-bg: var(--viewer-bg);
   --color-viewer-border: var(--viewer-border);
   --color-viewer-text: var(--viewer-text);
+  --color-viewer-text-muted: var(--viewer-text-muted);
+  --color-viewer-placeholder: var(--viewer-placeholder);
 
   --color-box-1: var(--box-1);
   --color-box-2: var(--box-2);
   --color-box-3: var(--box-3);
   --color-box-4: var(--box-4);
   --color-box-5: var(--box-5);
+  --color-box-1-ink: var(--box-1-ink);
+  --color-box-2-ink: var(--box-2-ink);
+  --color-box-2-text: var(--box-2-text);
 
   --color-warning-bg: var(--warning-bg);
+  --color-warning-border: var(--warning-border);
+  --color-warning-icon: var(--warning-icon);
   --color-warning-text: var(--warning-text);
   --color-danger-bg: var(--danger-bg);
   --color-danger-text: var(--danger-text);
