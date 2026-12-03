@@ -1,5 +1,6 @@
 import { Upload } from 'lucide-react'
 import { useState, type DragEvent } from 'react'
+import { SampleCredit } from '@/components/analyze/SampleCredit'
 import { cn } from '@/lib/utils'
 
 interface DropzoneProps {
@@ -56,9 +57,16 @@ export function Dropzone({ onFile, onBrowse, error, sampleAvailable, onSample }:
           Pilih file
         </button>
         {sampleAvailable && (
-          <button type="button" onClick={onSample} className="text-sm text-viewer-link underline underline-offset-2">
-            Pakai gambar contoh
-          </button>
+          <div className="mt-1 flex flex-col items-center gap-1">
+            <button
+              type="button"
+              onClick={onSample}
+              className="min-h-9 text-sm font-semibold text-viewer-link underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-viewer-link"
+            >
+              Coba contoh
+            </button>
+            <SampleCredit />
+          </div>
         )}
       </div>
       {error && (

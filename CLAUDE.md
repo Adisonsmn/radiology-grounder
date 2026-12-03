@@ -120,8 +120,11 @@ default light hover color).
   under 500 kB; only list libraries every page needs there.
 - `design/*.dc.html` are mockups from a design tool: visual reference only, never copy their syntax.
 - `VITE_REPO_URL` (see `frontend/.env.example`) controls the "Kode" button; hidden when empty.
-- No PadChest-GR images in the UI. Teaser uses a drawn placeholder until a licensed image is in `public/sample/`.
-  `VITE_SAMPLE_IMAGE_URL` enables the "Pakai gambar contoh" link on /analyze.
+- No PadChest-GR images in the UI. Teaser uses a drawn placeholder.
+  `public/sample/effusion.png` = Wikimedia Commons "Effusionhalf.PNG" (James Heilman, MD, CC BY-SA 3.0),
+  resized + grayscale, attribution in `public/sample/ATTRIBUTION.md`. `VITE_SAMPLE_IMAGE_URL=/sample/effusion.png`
+  enables "Coba contoh" on /analyze (loads the image + `SAMPLE_REPORT` from `src/lib/sample.ts`); the credit
+  (`SampleCredit`) must stay visible wherever the sample image is shown.
 - Sentence card scores: found = best box score ("skor box"), not found = `presence_score` ("skor keberadaan");
   the word "skor" has a tooltip explaining the difference (also wired via `aria-describedby`).
 - `/analyze` (`handle: { workspace: true }` = full-width navbar, viewport-tall on lg):

@@ -48,6 +48,7 @@ export function AnalyzePage() {
         onDownload={analysis.download}
         exportError={analysis.exportError}
         loading={analysis.isLoading && analysis.pendingKind === 'report'}
+        isSample={analysis.isSample}
         emptyState={
           <Dropzone
             onFile={analysis.selectFile}

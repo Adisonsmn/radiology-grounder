@@ -12,6 +12,7 @@ import {
 } from '@/lib/api'
 import { exportAnnotatedPng } from '@/lib/exportPng'
 import { isDicomFile, validateImageFile } from '@/lib/imageFile'
+import { SAMPLE_IMAGE_URL, SAMPLE_REPORT } from '@/lib/sample'
 import { splitSentences } from '@/lib/splitSentences'
 
 export interface Size {
@@ -33,6 +34,8 @@ export type CardState = 'pending' | 'unanalyzed' | 'done'
 
 interface AnalysisState {
   file: File | null
+  /** The file is the bundled sample image (its credit must be shown). */
+  isSample: boolean
   fileError: string | null
   /** Size reported by the <img> element (before any API result arrives). */
   naturalSize: Size | null
@@ -51,7 +54,7 @@ interface AnalysisState {
 }
 
 type Action =
-  | { type: 'fileAccepted'; file: File }
+  | { type: 'fileAccepted'; file: File; sample?: boolean }
   | { type: 'fileRejected'; message: string }
   | { type: 'imageLoaded'; size: Size }
   | { type: 'reportChanged'; text: string }
@@ -64,6 +67,7 @@ type Action =
 
 const initialState: AnalysisState = {
   file: null,
+  isSample: false,
   fileError: null,
   naturalSize: null,
   reportText: '',
@@ -90,6 +94,7 @@ function reducer(state: AnalysisState, action: Action): AnalysisState {
       return {
         ...initialState,
         file: action.file,
+        isSample: action.sample ?? false,
         reportText: state.reportText,
         heatmap: state.heatmap,
       }
@@ -175,8 +180,6 @@ function reportProblem(sentences: string[]): string | null {
   return null
 }
 
-const SAMPLE_IMAGE_URL = import.meta.env.VITE_SAMPLE_IMAGE_URL?.trim() || null
-
 /** All state and actions of the Analyze page. */
 export function useAnalysis() {
   const [state, dispatch] = useReducer(reducer, initialState)
@@ -205,6 +208,7 @@ export function useAnalysis() {
     else dispatch({ type: 'fileAccepted', file })
   }, [])
 
+  /** "Coba contoh": load the bundled sample image and fill in the sample report. */
   const loadSample = useCallback(async () => {
     if (!SAMPLE_IMAGE_URL) return
     try {
@@ -212,11 +216,12 @@ export function useAnalysis() {
       if (!res.ok) throw new Error(String(res.status))
       const blob = await res.blob()
       const name = SAMPLE_IMAGE_URL.split('/').pop() || 'contoh.png'
-      selectFile(new File([blob], name, { type: blob.type }))
+      dispatch({ type: 'fileAccepted', file: new File([blob], name, { type: blob.type || 'image/png' }), sample: true })
+      dispatch({ type: 'reportChanged', text: SAMPLE_REPORT })
     } catch {
       dispatch({ type: 'fileRejected', message: 'Gambar contoh tidak dapat dimuat.' })
     }
-  }, [selectFile])
+  }, [])
 
   const send = (kind: GroundRequest['kind'], sentences: string[], offset: number) => {
     if (!state.file || isLoading) return
@@ -271,6 +276,7 @@ export function useAnalysis() {
     imageSize,
     onImageLoaded: (size: Size) => dispatch({ type: 'imageLoaded', size }),
     selectFile,
+    isSample: state.isSample,
     sampleAvailable: SAMPLE_IMAGE_URL !== null,
     loadSample,
     // report

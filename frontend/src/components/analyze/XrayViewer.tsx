@@ -4,6 +4,7 @@ import { TransformComponent, TransformWrapper, useControls } from 'react-zoom-pa
 import { BoxOverlay } from '@/components/analyze/BoxOverlay'
 import { HeatmapOverlay } from '@/components/analyze/HeatmapOverlay'
 import { LoadingOverlay } from '@/components/analyze/LoadingOverlay'
+import { SampleCredit } from '@/components/analyze/SampleCredit'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { Size } from '@/hooks/useAnalysis'
 import { useElementSize } from '@/hooks/useElementSize'
@@ -25,6 +26,8 @@ interface XrayViewerProps {
   onDownload: () => void
   exportError: string | null
   loading: boolean
+  /** The bundled sample image is shown: its attribution goes in the status bar. */
+  isSample: boolean
   /** Shown when there is no image yet (the dropzone). */
   emptyState: ReactNode
 }
@@ -199,6 +202,7 @@ export function XrayViewer(props: XrayViewerProps) {
           <span className="lg:hidden">Ketuk kalimat di bawah untuk menyorot areanya.</span>
         </span>
         <span>Alat bantu edukasi dan riset, bukan alat diagnosis.</span>
+        {props.isSample && imageSrc && <SampleCredit />}
         {props.exportError && (
           <span role="alert" className="text-danger-border">
             {props.exportError}
