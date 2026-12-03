@@ -199,7 +199,18 @@ def test_model_info_comes_from_export(client: TestClient) -> None:
     ours = body["metrics"]["main"]["ours"]
     assert ours["ap50"] == info["AP50"] and ours["abstain_acc"] == info["N-Acc"] and ours["miou"] == info["mIoU (set)"]
     assert body["metrics"]["location"]["neg_side_nacc"] == info["N-Acc neg_side"]
-    assert body["metrics"]["main"]["zero_shot"]["ap50"] is None and body["metrics"]["per_finding_ap50"] == {}
+    metrics = body["metrics"]
+    # Merged from backend/metrics_extra.json.
+    assert metrics["main"]["zero_shot"] == {
+        "ap50": 0.006, "ap50_95": 0.001, "acc1": 0.011, "miou": 0.0, "abstain_acc": 1.0, "auroc": 0.455,
+    }
+    assert metrics["dataset"]["test"] == {"studies": 915, "sentences": 2112, "boxes": None}
+    assert metrics["dataset_total_boxes"] == 7733
+    assert metrics["zero_shot_note"].startswith("Zero-shot Swin-T") and "2.740" in metrics["source"]
+    # Still unmeasured for the final model.
+    assert set(metrics["main"]["medrpg"].values()) == {None}
+    assert metrics["per_finding_ap50"] == {}
+    assert metrics["location"]["original_acc1"] is None and metrics["location"]["swapped_moved"] is None
 
 
 @needs_model

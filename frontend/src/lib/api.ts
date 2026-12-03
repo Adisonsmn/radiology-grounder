@@ -54,6 +54,12 @@ export const MetricsSchema = z.object({
     neg_side_nacc: MetricValueSchema,
     neg_side_auroc: MetricValueSchema,
   }),
+  /** Caveat shown under the main table. */
+  zero_shot_note: z.string().nullable(),
+  /** All splits together (per-split box counts may be null). */
+  dataset_total_boxes: MetricValueSchema,
+  /** Which test set the numbers come from. */
+  source: z.string().nullable(),
 })
 
 export const ModelInfoSchema = z.object({

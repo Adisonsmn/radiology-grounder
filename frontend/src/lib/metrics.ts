@@ -1,7 +1,7 @@
 /**
  * Layout definitions for the evaluation tables, filled from `ModelInfo.metrics`
- * (nested object, see `MetricsSchema` in api.ts). A null or missing value renders as a
- * placeholder, so the layout stays the same before and after real numbers exist.
+ * (nested object, see `MetricsSchema` in api.ts). While model info is loading the full layout
+ * shows placeholders; once it has arrived, rows/columns/cards whose values are all null are hidden.
  */
 import type { MethodMetrics, MetricValue, Metrics, SplitCounts } from '@/lib/api'
 
@@ -52,6 +52,22 @@ export const DATASET_COLUMNS: TableColumn<keyof SplitCounts>[] = [
   { key: 'boxes', label: 'Kotak' },
 ]
 
+/**
+ * Rows and columns that have at least one value. `values` undefined (still loading) keeps the
+ * full layout. An empty result means the table has nothing to show.
+ */
+export function visibleTable<R extends string, C extends string>(
+  rows: TableRow<R>[],
+  columns: TableColumn<C>[],
+  values: Record<R, Record<C, MetricValue>> | undefined,
+): { rows: TableRow<R>[]; columns: TableColumn<C>[] } {
+  if (!values) return { rows, columns }
+  const has = (row: TableRow<R>, col: TableColumn<C>) => values[row.key]?.[col.key] != null
+  const visibleColumns = columns.filter((col) => rows.some((row) => has(row, col)))
+  const visibleRows = rows.filter((row) => visibleColumns.some((col) => has(row, col)))
+  return { rows: visibleRows, columns: visibleColumns }
+}
+
 export interface StatRow {
   label: string
   value: MetricValue | undefined
@@ -59,14 +75,16 @@ export interface StatRow {
 
 const FINDING_SLOTS = 4
 
-/** Top findings by AP50 (unmeasured ones last); placeholder rows while the dict is empty. */
+/** Top measured findings by AP50; placeholder rows while loading, none when nothing is measured. */
 export function findingRows(perFinding: Metrics['per_finding_ap50'] | undefined): StatRow[] {
-  const found = Object.entries(perFinding ?? {})
-    .sort(([, a], [, b]) => (b ?? -Infinity) - (a ?? -Infinity))
+  if (!perFinding) {
+    return Array.from({ length: FINDING_SLOTS }, (_, i) => ({ label: `[temuan ${i + 1}]`, value: null }))
+  }
+  return Object.entries(perFinding)
+    .filter(([, value]) => value != null)
+    .sort(([, a], [, b]) => (b ?? 0) - (a ?? 0))
     .slice(0, FINDING_SLOTS)
     .map(([label, value]) => ({ label, value }))
-  if (found.length > 0) return found
-  return Array.from({ length: FINDING_SLOTS }, (_, i) => ({ label: `[temuan ${i + 1}]`, value: null }))
 }
 
 const LOCATION_TESTS: { key: keyof Metrics['location']; label: string }[] = [
@@ -75,12 +93,22 @@ const LOCATION_TESTS: { key: keyof Metrics['location']; label: string }[] = [
   { key: 'zero_shot_swapped_moved', label: 'Zero-shot · box ikut pindah' },
 ]
 
+/** Location-swap results; placeholders while loading, only measured tests afterwards. */
 export function locationRows(location: Metrics['location'] | undefined): StatRow[] {
-  return LOCATION_TESTS.map(({ key, label }) => ({ label, value: location?.[key] }))
+  const rows = LOCATION_TESTS.map(({ key, label }) => ({ label, value: location?.[key] }))
+  return location ? rows.filter((row) => row.value != null) : rows
 }
 
 const numberFormat = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 3 })
+/** Scores always with 3 decimals, so 1 reads "1,000" and 0.44 reads "0,440". */
+const scoreFormat = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
 
-export function formatMetric(value: MetricValue | undefined, placeholder = '[nilai]'): string {
-  return value == null ? placeholder : numberFormat.format(value)
+/** `kind` "score" for 0..1 metrics (fixed 3 decimals), "count" for numbers of studies/boxes. */
+export function formatMetric(
+  value: MetricValue | undefined,
+  placeholder = '[nilai]',
+  kind: 'score' | 'count' = 'count',
+): string {
+  if (value == null) return placeholder
+  return (kind === 'score' ? scoreFormat : numberFormat).format(value)
 }

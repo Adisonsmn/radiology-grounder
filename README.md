@@ -124,15 +124,16 @@ semua route non-`/api` ke `index.html` (SPA fallback).
 ## Deploy (Modal)
 
 Backend + frontend berjalan di satu container GPU T4. Bobot model **tidak** masuk image
-maupun git: disimpan di Modal Volume `padchest-gr`. Image hanya berisi `backend/` (tanpa
-test) dan `frontend/dist`.
+maupun git: disimpan di Modal Volume `radiology-grounder-model`, yang **hanya** berisi file
+model dan di-mount read-only. Volume dataset (`padchest-gr`) tidak pernah di-mount ke
+container web. Image hanya berisi `backend/` (tanpa test) dan `frontend/dist`.
 
 Sekali saja (butuh `pip install modal` lalu `modal setup`):
 
 ```powershell
-modal volume create padchest-gr
-modal volume put padchest-gr models/radiology_grounder_ft_tiny /radiology_grounder_ft_tiny
-modal volume ls padchest-gr /radiology_grounder_ft_tiny     # harus 10 file
+modal volume create radiology-grounder-model
+modal volume put radiology-grounder-model models/radiology_grounder_ft_tiny /radiology_grounder_ft_tiny
+modal volume ls radiology-grounder-model /radiology_grounder_ft_tiny     # harus 10 file
 ```
 
 Setiap kali deploy, build frontend dulu (image menyalin `frontend\dist` hasil build lokal):

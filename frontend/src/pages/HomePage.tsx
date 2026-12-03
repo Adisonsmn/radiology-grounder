@@ -124,7 +124,7 @@ export function HomePage() {
           values={info.data?.metrics.main}
         />
         <p className="mt-2.5 text-center text-[13px] text-text-muted">
-          Dievaluasi pada split test PadChest-GR. Rincian per temuan ada di halaman{' '}
+          Dievaluasi pada split test PadChest-GR. Rincian lengkap ada di halaman{' '}
           <Link to="/about" className="text-accent underline underline-offset-2 hover:text-accent-dark">
             Tentang model
           </Link>

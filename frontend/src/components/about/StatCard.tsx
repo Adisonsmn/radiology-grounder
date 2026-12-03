@@ -19,7 +19,7 @@ export function StatCard({ title, description, rows }: StatCardProps) {
             className="flex justify-between gap-3 border-b border-divider pb-2 last:border-b-0 last:pb-0"
           >
             <dt className="text-text">{row.label}</dt>
-            <dd className="text-text-muted tabular-nums">{formatMetric(row.value)}</dd>
+            <dd className="text-text-muted tabular-nums">{formatMetric(row.value, '[nilai]', 'score')}</dd>
           </div>
         ))}
       </dl>

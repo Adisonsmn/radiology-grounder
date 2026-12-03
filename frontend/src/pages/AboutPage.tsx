@@ -11,6 +11,7 @@ import {
   DATASET_COLUMNS,
   DATASET_ROWS,
   findingRows,
+  formatMetric,
   FULL_METRIC_COLUMNS,
   locationRows,
   MODEL_ROWS,
@@ -41,6 +42,20 @@ function sideLimitation(location: Metrics['location'] | undefined): string {
 export function AboutPage() {
   const metrics = useQuery(modelInfoQuery).data?.metrics
   const limitations = [...LIMITATIONS, sideLimitation(metrics?.location)]
+  // Cards without any measured value are hidden (placeholders only while loading).
+  const statCards = [
+    {
+      title: 'Per jenis temuan',
+      description: 'AP50 untuk temuan yang paling sering muncul',
+      rows: findingRows(metrics?.per_finding_ap50),
+    },
+    {
+      title: 'Tes sensitivitas lokasi',
+      description:
+        'Kata lokasi di kalimat ditukar (kiri ↔ kanan, atas ↔ bawah). Model yang memahami lokasi seharusnya ikut memindahkan box-nya.',
+      rows: locationRows(metrics?.location),
+    },
+  ].filter((card) => card.rows.length > 0)
 
   return (
     <>
@@ -83,8 +98,14 @@ export function AboutPage() {
             columns={DATASET_COLUMNS}
             values={metrics?.dataset}
             placeholder="[jumlah]"
+            kind="count"
             minWidthClass="min-w-[480px]"
           />
+          {metrics?.dataset_total_boxes != null && (
+            <p className="mt-2.5 text-[13px] text-text-muted">
+              Total kotak (semua split): {formatMetric(metrics.dataset_total_boxes)}
+            </p>
+          )}
         </div>
       </Container>
 
@@ -103,18 +124,19 @@ export function AboutPage() {
           values={metrics?.main}
           minWidthClass="min-w-[720px]"
         />
-        <div className="mt-6 grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-5">
-          <StatCard
-            title="Per jenis temuan"
-            description="AP50 untuk temuan yang paling sering muncul"
-            rows={findingRows(metrics?.per_finding_ap50)}
-          />
-          <StatCard
-            title="Tes sensitivitas lokasi"
-            description="Kata lokasi di kalimat ditukar (kiri ↔ kanan, atas ↔ bawah). Model yang memahami lokasi seharusnya ikut memindahkan box-nya."
-            rows={locationRows(metrics?.location)}
-          />
-        </div>
+        {(metrics?.zero_shot_note || metrics?.source) && (
+          <div className="mt-2.5 flex flex-col gap-1 text-[13px] leading-relaxed text-text-muted">
+            {metrics.zero_shot_note && <p>Catatan: {metrics.zero_shot_note}</p>}
+            {metrics.source && <p>Sumber: {metrics.source}</p>}
+          </div>
+        )}
+        {statCards.length > 0 && (
+          <div className="mt-6 grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-5">
+            {statCards.map((card) => (
+              <StatCard key={card.title} {...card} />
+            ))}
+          </div>
+        )}
       </Container>
 
       <Container as="section" width="text" aria-labelledby="keterbatasan" className="pt-16">

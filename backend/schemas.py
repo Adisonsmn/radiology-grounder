@@ -67,6 +67,9 @@ class Metrics(BaseModel):
     dataset: DatasetMetrics = Field(default_factory=DatasetMetrics)
     per_finding_ap50: dict[str, MetricValue] = Field(default_factory=dict)  # finding label -> AP50
     location: LocationMetrics = Field(default_factory=LocationMetrics)
+    zero_shot_note: str | None = None  # caveat shown under the main table
+    dataset_total_boxes: MetricValue = None  # all splits together (per-split box counts may be null)
+    source: str | None = None  # which test set the numbers come from
 
 
 class ModelInfo(BaseModel):

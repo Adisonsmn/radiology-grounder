@@ -1,0 +1,12 @@
+{
+  "zero_shot": {"ap50": 0.006, "ap50_95": 0.001, "acc1": 0.011,
+                "miou": 0.000, "abstain_acc": 1.000, "auroc": 0.455},
+  "zero_shot_note": "Zero-shot Swin-T dengan τ_p 0,901 menolak semua query, sehingga N-Acc 1,000 tidak bermakna.",
+  "dataset": {
+    "train": {"studies": 3185, "sentences": 7315, "boxes": null},
+    "val":   {"studies": 455,  "sentences": 1052, "boxes": null},
+    "test":  {"studies": 915,  "sentences": 2112, "boxes": null}
+  },
+  "dataset_total_boxes": 7733,
+  "source": "Test set PadChest-GR, n = 2.740 query (1.238 positif)."
+}

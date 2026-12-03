@@ -30,8 +30,9 @@
   TanStack Query, Zod v4, react-zoom-pan-pinch. Dev server proxies `/api` -> `http://localhost:8000`.
   Add shadcn components with `npx shadcn add <name>` inside `frontend/` (CLI is a devDependency).
 - Deploy: Modal (`modal_app.py`): one T4 container (`max_containers=1`, `@modal.concurrent(max_inputs=8)`),
-  weights in Volume `padchest-gr` mounted at `/vol`, `frontend/dist` built locally and copied into the image.
-  Never add models/, reference/, .env or node_modules to the image.
+  weights in Volume `radiology-grounder-model` (model files only) mounted read-only at `/vol`,
+  `frontend/dist` built locally and copied into the image. Never mount the dataset volume `padchest-gr`
+  in the web container; never add models/, reference/, .env or node_modules to the image.
 - Environment: Windows 11, PowerShell. All commands must work in PowerShell.
 
 ## API contract (must match exactly)
@@ -46,8 +47,13 @@ Change both together.
   `main.{ours,zero_shot,medrpg}.{ap50,ap50_95,acc1,miou,abstain_acc,auroc}`,
   `dataset.{train,val,test}.{studies,sentences,boxes}`, `per_finding_ap50: {<label>: value}`,
   `location.{original_acc1,swapped_moved,zero_shot_swapped_moved,neg_side_nacc,neg_side_auroc}`.
+  Plus `metrics.zero_shot_note` (str|null), `metrics.dataset_total_boxes`, `metrics.source` (str|null).
   MockEngine returns all null (`{}` findings). Model mode fills `main.ours` and `location.neg_side_*` from
-  `model_info.json` `test_metrics`; version = its `tag`, backbone "Swin-T", updated = `exported` date.
+  `model_info.json` `test_metrics`; version = its `tag`, backbone "Swin-T", updated = `exported` date;
+  `main.zero_shot`, `dataset` and the three extra fields come from `backend/metrics_extra.json`
+  (committed, aggregate numbers only, never patient data). medrpg, per_finding_ap50 and
+  location.original_acc1/swapped_moved stay null (phase-1 numbers are not the final model's).
+  The UI hides rows/columns/cards whose values are all null once model info has loaded.
 - `POST /api/ground` (multipart): `image` (PNG/JPG/DICOM file), `sentences` (JSON array string).
 
 ```json

@@ -1,7 +1,11 @@
 """Modal deployment: FastAPI app + built frontend on one T4 container.
 
-Weights are NOT in the image or in git: they live in the Modal Volume "padchest-gr"
-(`modal volume put padchest-gr models/radiology_grounder_ft_tiny /radiology_grounder_ft_tiny`).
+Weights are NOT in the image or in git: they live in the Modal Volume "radiology-grounder-model",
+which holds only the exported model and is mounted read-only. Never mount the dataset volume
+("padchest-gr") into the web container.
+
+    modal volume create radiology-grounder-model
+    modal volume put radiology-grounder-model models/radiology_grounder_ft_tiny /radiology_grounder_ft_tiny
 
     cd frontend; npm run build; cd ..     # the image copies frontend/dist as built locally
     modal serve modal_app.py              # temporary URL, reloads on file changes
@@ -17,7 +21,7 @@ import modal
 
 ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "frontend" / "dist"
-VOLUME_NAME = "padchest-gr"
+VOLUME_NAME = "radiology-grounder-model"  # model only: never the dataset volume
 MODEL_DIR = "/vol/radiology_grounder_ft_tiny"
 STATIC_DIR = "/root/frontend/dist"
 
@@ -46,7 +50,7 @@ image = (
     .add_local_dir(DIST, STATIC_DIR)
 )
 
-weights = modal.Volume.from_name(VOLUME_NAME)
+weights = modal.Volume.from_name(VOLUME_NAME).read_only()  # the app can never write to it
 app = modal.App("radiology-grounder", image=image)
 
 

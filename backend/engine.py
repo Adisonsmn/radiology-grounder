@@ -19,6 +19,7 @@ from transformers import AutoProcessor, GroundingDinoForObjectDetection
 
 from backend.grounding import nms_np, norm_text, scale_boxes, select_boxes
 from backend.imaging import is_dicom, load_image, to_png_data_url
+from backend.metrics_extra import apply_metrics_extra, load_metrics_extra
 from backend.schemas import (
     Box,
     GroundingOutput,
@@ -99,6 +100,7 @@ class Engine:
         self._infer_lock = threading.Lock()  # one forward pass at a time (memory, CPU threads)
         self._loaded = False
         self._model_info: dict | None = None
+        self._metrics_extra = load_metrics_extra()
 
     @property
     def model_loaded(self) -> bool:
@@ -139,26 +141,28 @@ class Engine:
         info = self._read_model_info()
         test = info.get("test_metrics") or {}
         tag = str(info.get("tag", "ft_tiny"))
+        metrics = Metrics(
+            main={
+                "ours": MethodMetrics(
+                    ap50=test.get("AP50"),
+                    ap50_95=test.get("AP50:95"),
+                    acc1=test.get("Acc@1"),
+                    miou=test.get("mIoU (set)"),
+                    abstain_acc=test.get("N-Acc"),
+                    auroc=test.get("AUROC"),
+                )
+            },
+            location=LocationMetrics(
+                neg_side_nacc=test.get("N-Acc neg_side"),
+                neg_side_auroc=test.get("AUROC neg_side"),
+            ),
+        )
         return ModelInfo(
             version=tag,
             backbone=BACKBONES.get(tag.rsplit("_", 1)[-1], "Swin-T"),
             updated=str(info.get("exported", ""))[:10],  # "2026-12-02 16:05" -> date
-            metrics=Metrics(
-                main={
-                    "ours": MethodMetrics(
-                        ap50=test.get("AP50"),
-                        ap50_95=test.get("AP50:95"),
-                        acc1=test.get("Acc@1"),
-                        miou=test.get("mIoU (set)"),
-                        abstain_acc=test.get("N-Acc"),
-                        auroc=test.get("AUROC"),
-                    )
-                },
-                location=LocationMetrics(
-                    neg_side_nacc=test.get("N-Acc neg_side"),
-                    neg_side_auroc=test.get("AUROC neg_side"),
-                ),
-            ),
+            # Zero-shot scores, dataset counts and notes are not in the export: backend/metrics_extra.json.
+            metrics=apply_metrics_extra(metrics, self._metrics_extra),
         )
 
     def ground(self, image_bytes: bytes, filename: str, sentences: list[str]) -> GroundingOutput:

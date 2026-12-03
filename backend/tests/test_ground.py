@@ -70,4 +70,7 @@ def test_model_info_metrics_are_nested_and_null_in_mock(client: TestClient) -> N
             "neg_side_nacc": None,
             "neg_side_auroc": None,
         },
+        "zero_shot_note": None,
+        "dataset_total_boxes": None,
+        "source": None,
     }
