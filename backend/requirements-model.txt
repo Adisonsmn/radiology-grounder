@@ -1,6 +1,11 @@
 # Real model dependencies (GROUNDER_MODE=model). NOT needed for mock mode.
-# Install later: pip install -r backend/requirements.txt -r backend/requirements-model.txt
+# Install: pip install -r backend/requirements.txt -r backend/requirements-model.txt
+# Local CPU-only torch (smaller download), install it first:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
 # For CUDA builds of torch, follow https://pytorch.org/get-started/locally/
 # (pydicom/numpy for DICOM decoding are already in requirements.txt.)
 torch
 transformers==4.57.6
+safetensors
+
+# Optional, only for GROUNDER_MT=1 (Helsinki-NLP/opus-mt-id-en fallback): pip install sentencepiece

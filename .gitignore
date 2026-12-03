@@ -8,6 +8,9 @@ models/
 data/
 padchest*
 *.dcm
+# Training notebooks (local reference; may contain dataset paths and outputs)
+reference/
+*.ipynb
 
 # Design mockups (local reference only)
 design/

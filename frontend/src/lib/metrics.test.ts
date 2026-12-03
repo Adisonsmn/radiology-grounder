@@ -14,7 +14,13 @@ const mockInfo: ModelInfo = {
     main: { ours: nullMethod, zero_shot: nullMethod, medrpg: nullMethod },
     dataset: { train: nullSplit, val: nullSplit, test: nullSplit },
     per_finding_ap50: {},
-    location: { original_acc1: null, swapped_moved: null, zero_shot_swapped_moved: null },
+    location: {
+      original_acc1: null,
+      swapped_moved: null,
+      zero_shot_swapped_moved: null,
+      neg_side_nacc: null,
+      neg_side_auroc: null,
+    },
   },
 }
 
@@ -62,7 +68,13 @@ describe('findingRows', () => {
 
 describe('locationRows', () => {
   it('maps the location test values', () => {
-    const rows = locationRows({ original_acc1: 0.5, swapped_moved: null, zero_shot_swapped_moved: 0.1 })
+    const rows = locationRows({
+      original_acc1: 0.5,
+      swapped_moved: null,
+      zero_shot_swapped_moved: 0.1,
+      neg_side_nacc: 0.31,
+      neg_side_auroc: 0.67,
+    })
     expect(rows.map((r) => r.value)).toEqual([0.5, null, 0.1])
   })
 })

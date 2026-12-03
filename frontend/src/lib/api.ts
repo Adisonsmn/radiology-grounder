@@ -46,6 +46,9 @@ export const MetricsSchema = z.object({
     original_acc1: MetricValueSchema,
     swapped_moved: MetricValueSchema,
     zero_shot_swapped_moved: MetricValueSchema,
+    /** Wrong-side negatives: share answered "not found", and presence AUROC. */
+    neg_side_nacc: MetricValueSchema,
+    neg_side_auroc: MetricValueSchema,
   }),
 })
 
@@ -67,11 +70,12 @@ export const ImageInfoSchema = z.object({
   preview_url: z.string().nullable(),
 })
 
+/** Pixels of the original image: ints from the mock, 1-decimal floats from the model engine. */
 export const BoxSchema = z.object({
-  x1: z.int(),
-  y1: z.int(),
-  x2: z.int(),
-  y2: z.int(),
+  x1: z.number(),
+  y1: z.number(),
+  x2: z.number(),
+  y2: z.number(),
   score: z.number().min(0).max(1),
 })
 

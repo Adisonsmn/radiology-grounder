@@ -15,6 +15,8 @@ import {
   locationRows,
   MODEL_ROWS,
 } from '@/lib/metrics'
+import type { MetricValue, Metrics } from '@/lib/api'
+import { formatScore } from '@/lib/format'
 import { modelInfoQuery } from '@/lib/queries'
 
 const LIMITATIONS = [
@@ -26,8 +28,19 @@ const LIMITATIONS = [
 
 const headingSize = 'sm:text-[26px]'
 
+const score = (value: MetricValue | undefined) => (value == null ? '[nilai]' : formatScore(value))
+
+/** Left/right weakness, with the numbers from the location test (placeholders until they exist). */
+function sideLimitation(location: Metrics['location'] | undefined): string {
+  return (
+    `Model lemah membedakan sisi kiri dan kanan (N-Acc neg_side ${score(location?.neg_side_nacc)}; ` +
+    `AUROC neg_side ${score(location?.neg_side_auroc)}), sehingga kalimat dengan sisi yang salah sering tetap mendapat box.`
+  )
+}
+
 export function AboutPage() {
   const metrics = useQuery(modelInfoQuery).data?.metrics
+  const limitations = [...LIMITATIONS, sideLimitation(metrics?.location)]
 
   return (
     <>
@@ -109,7 +122,7 @@ export function AboutPage() {
           Keterbatasan
         </SectionHeading>
         <ul className="flex list-disc flex-col gap-2 pl-[22px] text-base leading-[1.75] text-text">
-          {LIMITATIONS.map((item) => (
+          {limitations.map((item) => (
             <li key={item}>{item}</li>
           ))}
         </ul>

@@ -1,34 +1,194 @@
-"""Real grounding engine (Grounding DINO fine-tuned, Hugging Face save_pretrained format).
+"""Real grounding engine: fine-tuned Grounding DINO (Hugging Face save_pretrained folder).
 
-STUB: same interface as MockEngine. Requires `pip install -r backend/requirements-model.txt`.
+Inference follows the notebook's `Grounder` (reference/radiology_grounder.ipynb, cell 11.1).
+`special_token_ids`, `phrase_mask`, `postprocess` (cell 5.2), `cxcywh_to_xyxy_t` (cell 4.1) and
+`load_processor` (cell 6.1) are ported as-is; NMS IoU and top-K come from thresholds.json instead of
+the notebook's CFG, and the processor loads from the model folder instead of the hub id.
+
+Requires `pip install -r backend/requirements-model.txt`.
 """
 
+import json
+import os
+import threading
 from pathlib import Path
 
-from backend.schemas import GroundingOutput, Metrics, ModelInfo
+import numpy as np
+import torch
+from transformers import AutoProcessor, GroundingDinoForObjectDetection
+
+from backend.grounding import nms_np, norm_text, scale_boxes, select_boxes
+from backend.imaging import is_dicom, load_image, to_png_data_url
+from backend.schemas import (
+    Box,
+    GroundingOutput,
+    ImageInfo,
+    LocationMetrics,
+    MethodMetrics,
+    Metrics,
+    ModelInfo,
+    SentenceResult,
+)
+from backend.translate import Translator
+
+DEFAULT_MODEL_DIR = Path(__file__).resolve().parent.parent / "models" / "radiology_grounder_ft_tiny"
+REQUIRED_FILES = (
+    "config.json", "model.safetensors", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json",
+    "special_tokens_map.json", "vocab.txt", "thresholds.json", "term_map_id_en.json", "model_info.json",
+)
+BACKBONES = {"tiny": "Swin-T", "base": "Swin-B"}
+
+
+# --- ported from the notebook ---------------------------------------------------------------------
+def cxcywh_to_xyxy_t(b):
+    cx, cy, w, h = b.unbind(-1)
+    return torch.stack([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], -1)
+
+
+def special_token_ids(tok):
+    ids = {tok.cls_token_id, tok.sep_token_id, tok.pad_token_id, tok.convert_tokens_to_ids(".")}
+    return torch.tensor(sorted(i for i in ids if i is not None))
+
+
+def phrase_mask(input_ids, attention_mask, T, special):
+    """Posisi token kalimat (tanpa [CLS], [SEP], titik, padding), dipad ke panjang logits T (=256)."""
+    m = attention_mask.bool() & ~torch.isin(input_ids, special.to(input_ids.device))
+    out = torch.zeros(input_ids.shape[0], T, dtype=torch.bool, device=input_ids.device)
+    L = min(T, m.shape[1]); out[:, :L] = m[:, :L]
+    return out
+
+
+@torch.no_grad()
+def postprocess(logits, pred_boxes, tmask, nms_iou, topk, k_pre=100):
+    """Skor box = probabilitas maks atas token kalimat; top-100 → NMS → simpan top-K."""
+    probs = logits.float().sigmoid().masked_fill(~tmask[:, None, :], 0).amax(-1)
+    boxes = cxcywh_to_xyxy_t(pred_boxes.float()).clamp(0, 1)
+    out = []
+    for b in range(probs.shape[0]):
+        top = probs[b].topk(min(k_pre, probs.shape[1]))
+        bx, sc = boxes[b, top.indices].cpu().numpy(), top.values.cpu().numpy()
+        keep = nms_np(bx, sc, nms_iou)[:topk]
+        out.append(dict(boxes=bx[keep].astype(np.float32), scores=sc[keep].astype(np.float32),
+                        presence=float(sc[0]) if len(sc) else 0.0))
+    return out
+
+
+def load_processor(model_dir, img_short, img_long):
+    proc = AutoProcessor.from_pretrained(model_dir)
+    proc.image_processor.size = {"shortest_edge": img_short, "longest_edge": img_long}
+    return proc
+# --------------------------------------------------------------------------------------------------
+
+
+def _read_json(path: Path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def check_model_dir(model_dir: Path) -> None:
+    missing = [name for name in REQUIRED_FILES if not (model_dir / name).is_file()]
+    if missing:
+        raise FileNotFoundError(f"Model folder {model_dir} is missing: {', '.join(missing)}")
 
 
 class Engine:
     mode = "model"
 
-    def __init__(self, model_dir: str | Path) -> None:
-        self.model_dir = Path(model_dir)
-        # TODO: load processor + model once at startup, e.g.
-        #   from transformers import AutoProcessor, AutoModelForZeroShotObjectDetection
-        #   self.processor = AutoProcessor.from_pretrained(self.model_dir)
-        #   self.model = AutoModelForZeroShotObjectDetection.from_pretrained(self.model_dir).eval()
-        # TODO: pick device (cuda if available) and move the model to it.
-        # TODO: load the Indonesian -> English query translation step (query_en).
+    def __init__(self, model_dir: str | Path | None = None) -> None:
+        self.model_dir = Path(model_dir or os.getenv("GROUNDER_MODEL_DIR") or DEFAULT_MODEL_DIR)
+        self._load_lock = threading.Lock()
+        self._infer_lock = threading.Lock()  # one forward pass at a time (memory, CPU threads)
+        self._loaded = False
+        self._model_info: dict | None = None
 
+    # -- lifecycle -------------------------------------------------------------------------------
+    def load(self) -> None:
+        """Load model, processor, thresholds and term map once (FastAPI lifespan / Modal @enter)."""
+        with self._load_lock:
+            if self._loaded:
+                return
+            check_model_dir(self.model_dir)
+            info = self._read_model_info()
+            self.thresholds = _read_json(self.model_dir / "thresholds.json")
+            self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+            # Notebook: bf16 autocast on CUDA only; CPU runs fp32. GROUNDER_FP16=0 turns it off.
+            self.use_autocast = self.device.type == "cuda" and os.getenv("GROUNDER_FP16", "1").strip() != "0"
+            self.model = GroundingDinoForObjectDetection.from_pretrained(self.model_dir).to(self.device).eval()
+            self.processor = load_processor(self.model_dir, info.get("img_short", 800), info.get("img_long", 1333))
+            self.special = special_token_ids(self.processor.tokenizer)
+            self.translate = Translator.from_model_dir(self.model_dir)
+            self._loaded = True
+
+    def _read_model_info(self) -> dict:
+        if self._model_info is None:
+            self._model_info = _read_json(self.model_dir / "model_info.json")
+        return self._model_info
+
+    # -- API -------------------------------------------------------------------------------------
     def info(self) -> ModelInfo:
-        # TODO: read version/backbone/metrics from a metadata file stored next to the weights.
-        #       (shape: backend.schemas.Metrics; unknown values stay null).
-        return ModelInfo(version="v1", backbone="swin-t", updated="2026-12-01", metrics=Metrics())
+        info = self._read_model_info()
+        test = info.get("test_metrics") or {}
+        tag = str(info.get("tag", "ft_tiny"))
+        return ModelInfo(
+            version=tag,
+            backbone=BACKBONES.get(tag.rsplit("_", 1)[-1], "Swin-T"),
+            updated=str(info.get("exported", ""))[:10],  # "2026-12-02 16:05" -> date
+            metrics=Metrics(
+                main={
+                    "ours": MethodMetrics(
+                        ap50=test.get("AP50"),
+                        ap50_95=test.get("AP50:95"),
+                        acc1=test.get("Acc@1"),
+                        miou=test.get("mIoU (set)"),
+                        abstain_acc=test.get("N-Acc"),
+                        auroc=test.get("AUROC"),
+                    )
+                },
+                location=LocationMetrics(
+                    neg_side_nacc=test.get("N-Acc neg_side"),
+                    neg_side_auroc=test.get("AUROC neg_side"),
+                ),
+            ),
+        )
 
     def ground(self, image_bytes: bytes, filename: str, sentences: list[str]) -> GroundingOutput:
-        # TODO: image = backend.imaging.load_image(image_bytes, filename).convert("RGB")
-        #       (pixels only; DICOM windowing and 8-bit normalization are done there).
-        # TODO: translate each sentence to an English query (query_en).
-        # TODO: run the model per sentence, compute presence_score, keep boxes above threshold.
-        # TODO: rescale boxes to ORIGINAL image pixels (post_process with target_sizes=(h, w)).
-        raise NotImplementedError("Model engine belum diimplementasikan.")
+        self.load()  # no-op after startup
+        image = load_image(image_bytes, filename)  # 8-bit grayscale pixels, EXIF orientation applied
+        width, height = image.size
+        rgb = image.convert("RGB")  # the notebook feeds RGB images to the processor
+
+        results = []
+        # One sentence at a time (no text batching), as in the notebook.
+        for sentence in sentences:
+            query_en, _translated = self.translate(sentence)
+            pred = self.predict(rgb, query_en)
+            found, keep = select_boxes(pred["presence"], pred["scores"], self.thresholds["tau_p"], self.thresholds["tau_b"])
+            boxes = [
+                Box(x1=x1, y1=y1, x2=x2, y2=y2, score=float(score))
+                for (x1, y1, x2, y2), score in zip(
+                    scale_boxes(pred["boxes"][keep], width, height), pred["scores"][keep]
+                )
+            ]
+            results.append(
+                SentenceResult(
+                    sentence=sentence,
+                    query_en=query_en,
+                    found=found,
+                    presence_score=float(pred["presence"]),
+                    boxes=boxes,
+                )
+            )
+
+        # Browsers cannot show DICOM: send the windowed pixels as a PNG data URL. PNG/JPG stay null.
+        preview_url = to_png_data_url(image) if is_dicom(filename) else None
+        return GroundingOutput(image=ImageInfo(width=width, height=height, preview_url=preview_url), results=results)
+
+    def predict(self, image, query_en: str) -> dict:
+        """One forward pass for one query (the notebook's Grounder.__call__ before selection)."""
+        with self._infer_lock, torch.no_grad():
+            enc = self.processor(images=image, text=norm_text(query_en), return_tensors="pt").to(self.device)
+            with torch.autocast(device_type=self.device.type, dtype=torch.bfloat16, enabled=self.use_autocast):
+                out = self.model(**enc)
+            tmask = phrase_mask(enc["input_ids"], enc["attention_mask"], out.logits.shape[-1], self.special)
+            return postprocess(
+                out.logits, out.pred_boxes, tmask, self.thresholds["nms_iou"], int(self.thresholds["topk"])
+            )[0]

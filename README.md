@@ -4,13 +4,13 @@ Web app untuk *visual grounding* laporan radiologi: setiap kalimat laporan ditan
 lokasinya (bounding box) pada citra rontgen dada. Model: Grounding DINO yang di-fine-tune
 (format Hugging Face `save_pretrained`).
 
-Status saat ini: **kerangka proyek**, backend berjalan dalam **mode mock** (hasil contoh
-yang konsisten, tanpa model).
+Backend punya dua mode: **mock** (default, hasil contoh yang konsisten tanpa model) dan
+**model** (Grounding DINO fine-tune dari `models/`, lihat "Mode model" di bawah).
 
 ## Struktur
 
 ```
-backend/            FastAPI (api.py, schemas.py, engine_mock.py, engine.py, main.py)
+backend/            FastAPI (api.py, schemas.py, engine_mock.py, engine.py, translate.py, main.py)
 backend/tests/      pytest
 frontend/           Vite + React + TypeScript + Tailwind + shadcn/ui
 models/             bobot model (di-.gitignore, JANGAN di-commit)
@@ -54,15 +54,41 @@ Dokumentasi API: <http://localhost:8000/api/docs>.
 Jika `Activate.ps1` diblokir, jalankan sekali:
 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
-Ganti mode lewat environment variable:
+### Mode model (Grounding DINO fine-tune)
+
+1. Ekstrak export model ke `models\` sehingga ada `models\radiology_grounder_ft_tiny\config.json`,
+   `model.safetensors`, `thresholds.json`, `term_map_id_en.json`, `model_info.json`, dst. (10 file).
+   Folder `models/` di-.gitignore: bobot tidak pernah masuk git.
+2. Pasang dependensi model. Untuk laptop tanpa GPU pakai wheel CPU (unduhan lebih kecil):
+
+   ```powershell
+   pip install torch --index-url https://download.pytorch.org/whl/cpu
+   pip install -r backend\requirements-model.txt     # transformers==4.57.6, safetensors
+   ```
+
+3. Jalankan:
+
+   ```powershell
+   $env:GROUNDER_MODE = "model"
+   $env:GROUNDER_MODEL_DIR = "models\radiology_grounder_ft_tiny"   # opsional, ini default-nya
+   uvicorn backend.main:app
+   ```
+
+Model dimuat sekali saat startup. Variabel lain:
+
+| Variabel | Default | Arti |
+|---|---|---|
+| `GROUNDER_FP16` | `1` | `0` mematikan autocast bfloat16 (autocast hanya dipakai di CUDA; CPU selalu fp32) |
+| `GROUNDER_MT` | `0` | `1` mengaktifkan fallback terjemahan mesin `Helsinki-NLP/opus-mt-id-en` bila kamus tidak cukup (perlu `pip install sentencepiece`, model diunduh saat pertama dipakai) |
+
+Uji cepat tanpa server (gambar dan kalimat bebas, tiap kalimat dijalankan 2x: warm-up + ukur):
 
 ```powershell
-$env:GROUNDER_MODE = "model"                         # default: mock
-$env:GROUNDER_MODEL_DIR = "models\grounding-dino"    # folder save_pretrained
-pip install -r backend\requirements-model.txt         # torch, transformers
+python -m backend.smoke_test --image path\ke\cxr.png --sentence "Terdapat efusi pleura kiri." --sentence "Tidak tampak pneumotoraks."
 ```
 
-(Mode `model` masih stub dan mengembalikan 501.)
+Di CPU laptop (Intel i5-8265U) satu kalimat butuh sekitar 25–30 detik, karena setiap kalimat
+menjalankan model penuh pada gambar 800 × ~1000 piksel. Untuk penggunaan nyata pakai GPU (Modal).
 
 ## Menjalankan frontend (dev)
 

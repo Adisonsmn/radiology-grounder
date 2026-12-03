@@ -114,6 +114,8 @@ export function XrayViewer(props: XrayViewerProps) {
   // DICOM without a backend preview has no known size until results arrive; assume square.
   const contentSize = imageSize ?? (isDicom ? { width: 1, height: 1 } : null)
   const display = contentSize ? fitInside(contentSize, area) : { width: 0, height: 0 }
+  // A DICOM preview is a multi-MB data URL from the backend: don't use it as a React key.
+  const viewerKey = imageSrc?.startsWith('data:') ? `${fileName}#preview` : (imageSrc ?? fileName ?? 'empty')
 
   const label = !fileName
     ? 'Belum ada gambar'
@@ -128,7 +130,7 @@ export function XrayViewer(props: XrayViewerProps) {
     >
       {/* Remount per image so zoom resets when the image changes. */}
       <TransformWrapper
-        key={imageSrc ?? fileName ?? 'empty'}
+        key={viewerKey}
         disabled={!hasImage}
         minScale={1}
         maxScale={8}

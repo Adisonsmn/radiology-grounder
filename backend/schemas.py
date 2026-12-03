@@ -55,6 +55,9 @@ class LocationMetrics(BaseModel):
     original_acc1: MetricValue = None
     swapped_moved: MetricValue = None  # share of boxes that moved with the swapped location
     zero_shot_swapped_moved: MetricValue = None
+    # Negatives with the wrong side (e.g. "left" when the finding is on the right):
+    neg_side_nacc: MetricValue = None  # share correctly answered "not found"
+    neg_side_auroc: MetricValue = None  # presence-score AUROC, positives vs wrong-side negatives
 
 
 class Metrics(BaseModel):
@@ -82,11 +85,16 @@ class ImageInfo(BaseModel):
     preview_url: str | None = None
 
 
+# Pixels of the original image. The model engine sends 1-decimal floats, the mock sends ints
+# (int | float keeps mock output byte-identical).
+Coordinate = int | float
+
+
 class Box(BaseModel):
-    x1: int
-    y1: int
-    x2: int
-    y2: int
+    x1: Coordinate
+    y1: Coordinate
+    x2: Coordinate
+    y2: Coordinate
     score: float = Field(ge=0.0, le=1.0)
 
 

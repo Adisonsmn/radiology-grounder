@@ -4,14 +4,22 @@
 
 `radiology-grounder`: web app that grounds each sentence of a chest X-ray radiology report
 (Indonesian) to bounding boxes on the image. Model: fine-tuned Grounding DINO (Hugging Face
-`save_pretrained` format), integrated later in `backend/engine.py`. Today the backend runs
-in mock mode (`backend/engine_mock.py`).
+`save_pretrained` format) in `backend/engine.py`; `backend/engine_mock.py` is the default mock mode.
 
 - Backend: Python 3.11, FastAPI + Uvicorn, Pydantic v2. Entry: `uvicorn backend.main:app --reload`
-  (run from repo root). `GROUNDER_MODE=mock|model` (default mock), `GROUNDER_MODEL_DIR`.
+  (run from repo root). `GROUNDER_MODE=mock|model` (default mock),
+  `GROUNDER_MODEL_DIR` (default `models/radiology_grounder_ft_tiny`, gitignored; weights never in git).
 - `backend/api.py` `build_app(engine, static_dir)`: API routes + serves `frontend/dist` with SPA fallback.
 - Engines (`MockEngine`, `Engine`) share one interface: `mode`, `info() -> ModelInfo`,
-  `ground(image_bytes, filename, sentences) -> GroundingOutput`.
+  `ground(image_bytes, filename, sentences) -> GroundingOutput`, optional `load()` (called once by the
+  FastAPI lifespan; Modal calls it in `@modal.enter`).
+- Model engine = port of the notebook's `Grounder` (`reference/*.ipynb`, local only and gitignored:
+  may hold dataset paths/outputs): `engine.py` (special_token_ids, phrase_mask, postprocess, cxcywh_to_xyxy_t, load_processor),
+  `grounding.py` (numpy-only: norm_text, nms_np, select_boxes, scale_boxes), `translate.py` (to_english;
+  term list = model's `term_map_id_en.json` + `backend/term_map_extra.json`, longest term first;
+  MT fallback only with `GROUNDER_MT=1`). Keep ported code identical to the notebook; report deviations.
+  Thresholds come from the model's `thresholds.json`, never hard-coded. One sentence per forward pass.
+  bf16 autocast only on CUDA (`GROUNDER_FP16=0` disables). `python -m backend.smoke_test` for a quick run.
 - Base deps in `backend/requirements.txt` include pydicom + numpy (DICOM uploads work in mock mode too).
   Model deps live in `backend/requirements-model.txt` (torch, transformers==4.57.6).
 - `backend/imaging.py` `load_image(bytes, filename) -> PIL.Image` ("L", 8-bit, no metadata): PNG/JPG get EXIF
@@ -34,7 +42,9 @@ Change both together.
   with nested metrics, every value `float | int | null` (null = not measured, UI shows `[nilai]`/`[jumlah]`):
   `main.{ours,zero_shot,medrpg}.{ap50,ap50_95,acc1,miou,abstain_acc,auroc}`,
   `dataset.{train,val,test}.{studies,sentences,boxes}`, `per_finding_ap50: {<label>: value}`,
-  `location.{original_acc1,swapped_moved,zero_shot_swapped_moved}`. MockEngine returns all null (`{}` findings).
+  `location.{original_acc1,swapped_moved,zero_shot_swapped_moved,neg_side_nacc,neg_side_auroc}`.
+  MockEngine returns all null (`{}` findings). Model mode fills `main.ours` and `location.neg_side_*` from
+  `model_info.json` `test_metrics`; version = its `tag`, backbone "Swin-T", updated = `exported` date.
 - `POST /api/ground` (multipart): `image` (PNG/JPG/DICOM file), `sentences` (JSON array string).
 
 ```json
@@ -53,7 +63,10 @@ Change both together.
 }
 ```
 
-- Box coordinates are pixels of the ORIGINAL image; the frontend converts to % (`src/lib/boxes.ts`).
+- Box coordinates are pixels of the ORIGINAL image (after EXIF orientation): ints from the mock,
+  1-decimal floats from the model (`int | float` / `z.number()`); the frontend converts to % (`src/lib/boxes.ts`).
+- `image.preview_url`: model mode sends the windowed DICOM pixels as `data:image/png;base64,...` for DICOM
+  input only; PNG/JPG stay null (the browser shows its own object URL).
 - Upload validation: only `.png/.jpg/.jpeg/.dcm`, max 20 MB. Errors return `{"detail": "<Indonesian message>"}`
   with 400 (bad input) / 413 (too large).
 - Mock: image size via `load_image`, fixed relative boxes per sentence index, `found=false` for sentences

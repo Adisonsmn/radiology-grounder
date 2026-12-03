@@ -2,7 +2,7 @@
 
 Environment variables:
   GROUNDER_MODE       mock (default) | model
-  GROUNDER_MODEL_DIR  path to the save_pretrained folder (default: models/grounding-dino)
+  GROUNDER_MODEL_DIR  path to the save_pretrained folder (default: models/radiology_grounder_ft_tiny)
 """
 
 import os
@@ -12,6 +12,7 @@ from backend.api import build_app
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC_DIR = ROOT / "frontend" / "dist"
+DEFAULT_MODEL_DIR = ROOT / "models" / "radiology_grounder_ft_tiny"
 
 
 def create_engine():
@@ -23,7 +24,7 @@ def create_engine():
     if mode == "model":
         from backend.engine import Engine
 
-        return Engine(model_dir=os.getenv("GROUNDER_MODEL_DIR", str(ROOT / "models" / "grounding-dino")))
+        return Engine(model_dir=os.getenv("GROUNDER_MODEL_DIR", str(DEFAULT_MODEL_DIR)))
     raise ValueError(f"Unknown GROUNDER_MODE={mode!r}; expected 'mock' or 'model'.")
 
 

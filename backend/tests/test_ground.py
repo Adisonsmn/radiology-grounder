@@ -58,5 +58,11 @@ def test_model_info_metrics_are_nested_and_null_in_mock(client: TestClient) -> N
         "main": {"ours": method, "zero_shot": method, "medrpg": method},
         "dataset": {"train": split, "val": split, "test": split},
         "per_finding_ap50": {},
-        "location": {"original_acc1": None, "swapped_moved": None, "zero_shot_swapped_moved": None},
+        "location": {
+            "original_acc1": None,
+            "swapped_moved": None,
+            "zero_shot_swapped_moved": None,
+            "neg_side_nacc": None,
+            "neg_side_auroc": None,
+        },
     }

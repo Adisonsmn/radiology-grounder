@@ -6,6 +6,7 @@ User-facing error messages are in Indonesian.
 
 import json
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Protocol
 
@@ -48,6 +49,8 @@ MSG_NO_DICOM = (
 
 
 class GroundingEngine(Protocol):
+    """MockEngine / Engine. An engine may also define `load()`; it is called once at startup."""
+
     mode: EngineMode
 
     def info(self) -> ModelInfo: ...
@@ -85,7 +88,17 @@ async def _read_upload(image: UploadFile) -> tuple[bytes, str]:
 
 
 def build_app(engine: GroundingEngine, static_dir: str | Path | None = None) -> FastAPI:
-    app = FastAPI(title="Radiology Report Grounder", docs_url="/api/docs", openapi_url="/api/openapi.json")
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        # Load model weights once, before the first request (MockEngine has nothing to load).
+        load = getattr(engine, "load", None)
+        if callable(load):
+            await run_in_threadpool(load)
+        yield
+
+    app = FastAPI(
+        title="Radiology Report Grounder", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan
+    )
     error_responses = {400: {"model": ErrorResponse}, 413: {"model": ErrorResponse}}
 
     @app.middleware("http")

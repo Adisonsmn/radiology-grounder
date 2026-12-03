@@ -14,12 +14,20 @@ Planned shape, to be implemented once the real Engine works:
     weights = modal.Volume.from_name("radiology-grounder-weights")  # weights never go in git
     app = modal.App("radiology-grounder", image=image)
 
-    @app.function(gpu="T4", volumes={"/models": weights}, min_containers=0)
-    @modal.asgi_app()
-    def web():
-        from backend.api import build_app
-        from backend.engine import Engine
-        return build_app(Engine(model_dir="/models/grounding-dino"), static_dir="/app/frontend/dist")
+    @app.cls(gpu="T4", volumes={"/models": weights}, min_containers=0)
+    class Web:
+        @modal.enter()
+        def load(self):
+            # Load weights once per container (Engine.load is idempotent; the FastAPI lifespan
+            # calling it again is a no-op).
+            from backend.engine import Engine
+            self.engine = Engine(model_dir="/models/radiology_grounder_ft_tiny")
+            self.engine.load()
+
+        @modal.asgi_app()
+        def web(self):
+            from backend.api import build_app
+            return build_app(self.engine, static_dir="/app/frontend/dist")
 
 TODO:
 - Create the Modal Volume and upload weights with `modal volume put` (outside git).

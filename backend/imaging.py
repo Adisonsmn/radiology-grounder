@@ -5,6 +5,7 @@ attached. DICOM tags (patient name, IDs, dates, ...) are read only where needed 
 interpret the pixels and are never returned, logged or put into error messages.
 """
 
+import base64
 from io import BytesIO
 
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -35,6 +36,13 @@ def load_image(data: bytes, filename: str) -> Image.Image:
     if is_dicom(filename):
         return _load_dicom(data)
     return _load_raster(data)
+
+
+def to_png_data_url(image: Image.Image) -> str:
+    """Encode pixels as `data:image/png;base64,...` (used as the DICOM preview; nothing but pixels)."""
+    buf = BytesIO()
+    image.save(buf, format="PNG", optimize=False, compress_level=6)
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
 
 
 def _check_pixels(width: int, height: int) -> None:
