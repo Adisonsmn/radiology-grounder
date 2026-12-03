@@ -34,8 +34,13 @@ export function ReportPanel({ analysis: a, onReplaceImage }: ReportPanelProps) {
           Laporan radiologi
         </h2>
         {editing && a.file && (
-          <button type="button" onClick={onReplaceImage} className={secondaryButton}>
-            Ganti gambar
+          <button
+            type="button"
+            onClick={onReplaceImage}
+            title="Pilih gambar lain. Laporan dipertahankan."
+            className={secondaryButton}
+          >
+            Ganti gambar <span className="sr-only">(laporan dipertahankan)</span>
           </button>
         )}
         {!editing && (
@@ -45,7 +50,7 @@ export function ReportPanel({ analysis: a, onReplaceImage }: ReportPanelProps) {
         )}
       </div>
 
-      {editing && a.file && a.fileError && (
+      {a.file && a.fileError && (
         <p role="alert" className="-mt-2 rounded-lg bg-danger-bg px-3 py-2 text-sm text-danger-text">
           {a.fileError}
         </p>

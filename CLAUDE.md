@@ -137,6 +137,10 @@ default light hover color).
   all state lives in `src/hooks/useAnalysis.ts` (useReducer + TanStack `useMutation`); components in
   `src/components/analyze/` (Dropzone, XrayViewer, BoxOverlay, HeatmapOverlay, LoadingOverlay,
   ReportPanel, SentenceCard, PhraseSearch, ErrorAlert). Report text is split by `src/lib/splitSentences.ts`.
+- New analysis without reload: "Gambar baru" (viewer toolbar, left of Heatmap) = `newImage()` clears image,
+  report and results and focuses "Pilih file"; "Ganti gambar" (edit mode) and dropping a file on the viewer =
+  `selectFile()` replaces the image, keeps the report, clears results. Both abort the running /api/ground
+  request (`AbortController`, `isAbortError` is never shown as an error); stale responses are also dropped by id.
 - Images stay in browser memory as object URLs (`useObjectUrl`, revoked on change). Never put the image or
   the report in localStorage/sessionStorage.
 - Heatmap is drawn from box geometry × score (`heatRect`/`heatOpacity` in `boxes.ts`), not from the model.
@@ -155,5 +159,8 @@ default light hover color).
 ```powershell
 .\.venv\Scripts\python.exe -m pytest          # backend tests
 cd frontend; npm run build; npm run lint       # type-check + build + lint
-cd frontend; npm test                          # Vitest unit tests (src/**/*.test.ts)
+cd frontend; npm test                          # Vitest: unit (src/**/*.test.ts) + component (*.test.tsx)
 ```
+
+Component/hook tests start with `// @vitest-environment jsdom` (others run in Node) and use `src/test/dom.ts`
+(`setupDom()`: fake fetch with abort support, object URL spies, ResizeObserver stub) with Testing Library.

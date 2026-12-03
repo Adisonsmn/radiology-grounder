@@ -148,16 +148,26 @@ export class ApiError extends Error {
 }
 
 const NETWORK_MESSAGE = 'Tidak dapat terhubung ke server.'
+const abortError = () => new DOMException('Permintaan dibatalkan.', 'AbortError')
 const GATEWAY_STATUSES = new Set([502, 503, 504])
 
+/** True for the rejection of a request cancelled through its AbortSignal (not a real failure). */
+export function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'AbortError'
+}
+
 async function request<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
+  const signal = init?.signal ?? undefined
   let res: Response
   try {
     res = await fetch(path, init)
-  } catch {
+  } catch (error) {
+    if (signal?.aborted || isAbortError(error)) throw abortError()
     throw new ApiError(NETWORK_MESSAGE, 0, 'network')
   }
   const body: unknown = await res.json().catch(() => null)
+  // Cancelled while reading the body: never parse or report a half-read response.
+  if (signal?.aborted) throw abortError()
   if (!res.ok) {
     const parsed = ErrorResponseSchema.safeParse(body)
     if (GATEWAY_STATUSES.has(res.status) || (res.status >= 500 && !parsed.success)) {
@@ -176,9 +186,10 @@ export function getModelInfo(): Promise<ModelInfo> {
   return request('/api/model-info', ModelInfoSchema)
 }
 
-export function groundImage(image: File, sentences: string[]): Promise<GroundResponse> {
+/** `signal` cancels the upload/inference request (rejects with an AbortError, see `isAbortError`). */
+export function groundImage(image: File, sentences: string[], signal?: AbortSignal): Promise<GroundResponse> {
   const form = new FormData()
   form.append('image', image)
   form.append('sentences', JSON.stringify(sentences))
-  return request('/api/ground', GroundResponseSchema, { method: 'POST', body: form })
+  return request('/api/ground', GroundResponseSchema, { method: 'POST', body: form, signal })
 }

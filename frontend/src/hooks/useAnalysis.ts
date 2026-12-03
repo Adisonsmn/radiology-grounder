@@ -1,9 +1,10 @@
 import { useMutation } from '@tanstack/react-query'
-import { useCallback, useMemo, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useObjectUrl } from '@/hooks/useObjectUrl'
 import {
   ApiError,
   groundImage,
+  isAbortError,
   MAX_SENTENCE_CHARS,
   MAX_SENTENCES,
   type GroundResponse,
@@ -51,9 +52,12 @@ interface AnalysisState {
   status: 'idle' | 'loading' | 'error'
   error: ApiError | null
   lastRequest: GroundRequest | null
+  /** Set by "Gambar baru": the upload area takes focus when it appears. */
+  focusUpload: boolean
 }
 
 type Action =
+  | { type: 'reset' }
   | { type: 'fileAccepted'; file: File; sample?: boolean }
   | { type: 'fileRejected'; message: string }
   | { type: 'imageLoaded'; size: Size }
@@ -80,6 +84,7 @@ const initialState: AnalysisState = {
   status: 'idle',
   error: null,
   lastRequest: null,
+  focusUpload: false,
 }
 
 const firstFound = (results: (SentenceResult | undefined)[]) => {
@@ -89,8 +94,12 @@ const firstFound = (results: (SentenceResult | undefined)[]) => {
 
 function reducer(state: AnalysisState, action: Action): AnalysisState {
   switch (action.type) {
+    case 'reset':
+      // "Gambar baru": image, report and results are cleared. Only the heatmap preference stays.
+      return { ...initialState, heatmap: state.heatmap, focusUpload: true }
     case 'fileAccepted':
-      // New image: previous boxes no longer apply. Keep the report text.
+      // New image ("Ganti gambar" or a drop on the viewer): previous boxes no longer apply,
+      // so results are cleared and the report goes back to edit mode. The report text is kept.
       return {
         ...initialState,
         file: action.file,
@@ -110,6 +119,7 @@ function reducer(state: AnalysisState, action: Action): AnalysisState {
       if (req.kind === 'report') {
         return {
           ...state,
+          fileError: null,
           mode: 'results',
           sentences: req.sentences,
           results: [],
@@ -185,12 +195,29 @@ export function useAnalysis() {
   const [state, dispatch] = useReducer(reducer, initialState)
   const nextId = useRef(1)
   const [exportError, setExportError] = useState<string | null>(null)
+  // The request in flight. Aborted when the image is replaced or cleared, so the old image's
+  // inference stops and its result can never land on the new image.
+  const inFlight = useRef<AbortController | null>(null)
+
+  const abortPending = useCallback(() => {
+    inFlight.current?.abort()
+    inFlight.current = null
+  }, [])
+  useEffect(() => abortPending, [abortPending]) // leaving the page cancels too
 
   const mutation = useMutation({
-    mutationFn: (req: GroundRequest) => groundImage(req.file, req.sentences),
+    mutationFn: (req: GroundRequest) => {
+      inFlight.current?.abort()
+      const controller = new AbortController()
+      inFlight.current = controller
+      return groundImage(req.file, req.sentences, controller.signal)
+    },
     onMutate: (req) => dispatch({ type: 'requestStarted', req }),
     onSuccess: (data, req) => dispatch({ type: 'requestSucceeded', req, data }),
-    onError: (error, req) => dispatch({ type: 'requestFailed', req, error: toApiError(error) }),
+    onError: (error, req) => {
+      if (isAbortError(error)) return // cancelled on purpose: the state was already reset
+      dispatch({ type: 'requestFailed', req, error: toApiError(error) })
+    },
   })
 
   const isDicom = state.file ? isDicomFile(state.file) : false
@@ -202,11 +229,26 @@ export function useAnalysis() {
   const draftSentences = useMemo(() => splitSentences(state.reportText), [state.reportText])
   const isLoading = state.status === 'loading'
 
-  const selectFile = useCallback((file: File) => {
-    const problem = validateImageFile(file)
-    if (problem) dispatch({ type: 'fileRejected', message: problem })
-    else dispatch({ type: 'fileAccepted', file })
-  }, [])
+  /** First image, "Ganti gambar" and drops on the viewer. Keeps the report; an invalid file changes nothing. */
+  const selectFile = useCallback(
+    (file: File) => {
+      const problem = validateImageFile(file)
+      if (problem) {
+        dispatch({ type: 'fileRejected', message: problem })
+        return
+      }
+      abortPending()
+      dispatch({ type: 'fileAccepted', file })
+    },
+    [abortPending],
+  )
+
+  /** "Gambar baru": back to the empty page without a reload. No confirmation, results are simply dropped. */
+  const newImage = useCallback(() => {
+    abortPending()
+    setExportError(null)
+    dispatch({ type: 'reset' })
+  }, [abortPending])
 
   /** "Coba contoh": load the bundled sample image and fill in the sample report. */
   const loadSample = useCallback(async () => {
@@ -216,12 +258,13 @@ export function useAnalysis() {
       if (!res.ok) throw new Error(String(res.status))
       const blob = await res.blob()
       const name = SAMPLE_IMAGE_URL.split('/').pop() || 'contoh.png'
+      abortPending()
       dispatch({ type: 'fileAccepted', file: new File([blob], name, { type: blob.type || 'image/png' }), sample: true })
       dispatch({ type: 'reportChanged', text: SAMPLE_REPORT })
     } catch {
       dispatch({ type: 'fileRejected', message: 'Gambar contoh tidak dapat dimuat.' })
     }
-  }, [])
+  }, [abortPending])
 
   const send = (kind: GroundRequest['kind'], sentences: string[], offset: number) => {
     if (!state.file || isLoading) return
@@ -276,6 +319,8 @@ export function useAnalysis() {
     imageSize,
     onImageLoaded: (size: Size) => dispatch({ type: 'imageLoaded', size }),
     selectFile,
+    newImage,
+    focusUpload: state.focusUpload,
     isSample: state.isSample,
     sampleAvailable: SAMPLE_IMAGE_URL !== null,
     loadSample,

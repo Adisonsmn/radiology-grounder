@@ -1,5 +1,5 @@
-import { Minus, Plus } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { ImagePlus, Minus, Plus } from 'lucide-react'
+import { useState, type DragEvent, type ReactNode } from 'react'
 import { TransformComponent, TransformWrapper, useControls } from 'react-zoom-pan-pinch'
 import { BoxOverlay } from '@/components/analyze/BoxOverlay'
 import { HeatmapOverlay } from '@/components/analyze/HeatmapOverlay'
@@ -28,6 +28,10 @@ interface XrayViewerProps {
   loading: boolean
   /** The bundled sample image is shown: its attribution goes in the status bar. */
   isSample: boolean
+  /** "Gambar baru": clear image, report and results. */
+  onNewImage: () => void
+  /** A file dropped on the viewer while an image is shown: replaces the image, keeps the report. */
+  onReplaceFile: (file: File) => void
   /** Shown when there is no image yet (the dropzone). */
   emptyState: ReactNode
 }
@@ -62,6 +66,7 @@ function Toolbar(props: {
   onToggleHeatmap: () => void
   canDownload: boolean
   onDownload: () => void
+  onNewImage: () => void
 }) {
   const { zoomIn, zoomOut } = useControls()
   return (
@@ -70,6 +75,17 @@ function Toolbar(props: {
         {props.label}
       </span>
       <div className="flex flex-wrap items-center gap-2">
+        {props.hasImage && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button type="button" onClick={props.onNewImage} className={cn(controlClass, 'gap-1.5 px-3')}>
+                <ImagePlus aria-hidden="true" className="size-4" />
+                Gambar baru<span className="sr-only">: hapus gambar, laporan, dan hasil</span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Hapus gambar, laporan, dan hasil</TooltipContent>
+          </Tooltip>
+        )}
         <button
           type="button"
           aria-pressed={props.heatmap}
@@ -126,10 +142,39 @@ export function XrayViewer(props: XrayViewerProps) {
       ? `${fileName} · ${formatResolution(imageSize.width, imageSize.height)}`
       : fileName
 
+  // Drop a file on the shown image = "Ganti gambar". Without an image the dropzone handles drops itself.
+  const [dragging, setDragging] = useState(false)
+  const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files')
+  const dropHandlers = hasImage
+    ? {
+        onDragEnter: (e: DragEvent) => {
+          if (!hasFiles(e)) return
+          e.preventDefault()
+          setDragging(true)
+        },
+        onDragOver: (e: DragEvent) => {
+          if (!hasFiles(e)) return
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'copy'
+        },
+        onDragLeave: (e: DragEvent<HTMLElement>) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
+        },
+        onDrop: (e: DragEvent) => {
+          if (!hasFiles(e)) return
+          e.preventDefault()
+          setDragging(false)
+          const file = e.dataTransfer.files[0]
+          if (file) props.onReplaceFile(file)
+        },
+      }
+    : {}
+
   return (
     <section
       aria-label="Penampil rontgen"
       className="flex min-h-[560px] min-w-0 flex-col bg-viewer-bg text-viewer-text lg:min-h-0 lg:flex-1"
+      {...dropHandlers}
     >
       {/* Remount per image so zoom resets when the image changes. */}
       <TransformWrapper
@@ -148,6 +193,7 @@ export function XrayViewer(props: XrayViewerProps) {
           onToggleHeatmap={props.onToggleHeatmap}
           canDownload={props.canDownload}
           onDownload={props.onDownload}
+          onNewImage={props.onNewImage}
         />
 
         <div className="relative flex min-h-0 flex-1 flex-col">
@@ -193,6 +239,15 @@ export function XrayViewer(props: XrayViewerProps) {
             <div className="flex flex-1 items-center justify-center p-4 sm:p-7">{props.emptyState}</div>
           )}
           {loading && <LoadingOverlay />}
+          {hasImage && dragging && (
+            <div
+              data-testid="replace-drop-overlay"
+              className="pointer-events-none absolute inset-3 z-20 flex flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-viewer-link bg-viewer-overlay text-center"
+            >
+              <p className="text-[17px] font-semibold text-viewer-text-strong">Lepaskan untuk mengganti gambar</p>
+              <p className="text-sm text-viewer-text-secondary">Laporan dipertahankan, hasil lama dihapus.</p>
+            </div>
+          )}
         </div>
       </TransformWrapper>
 

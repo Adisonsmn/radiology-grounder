@@ -49,6 +49,8 @@ export function AnalyzePage() {
         exportError={analysis.exportError}
         loading={analysis.isLoading && analysis.pendingKind === 'report'}
         isSample={analysis.isSample}
+        onNewImage={analysis.newImage}
+        onReplaceFile={analysis.selectFile}
         emptyState={
           <Dropzone
             onFile={analysis.selectFile}
@@ -56,6 +58,7 @@ export function AnalyzePage() {
             error={analysis.fileError}
             sampleAvailable={analysis.sampleAvailable}
             onSample={analysis.loadSample}
+            focusOnMount={analysis.focusUpload}
           />
         }
       />
