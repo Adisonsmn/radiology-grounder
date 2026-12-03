@@ -25,6 +25,7 @@ const LIMITATIONS = [
   'Data latih berasal dari satu rumah sakit di Spanyol, sehingga performa pada populasi dan alat rontgen lain bisa berbeda.',
   'Kalimat dengan istilah atau gaya penulisan yang jauh dari data latih bisa salah dipahami, terutama setelah diterjemahkan dari bahasa Indonesia.',
   'Box menunjukkan perkiraan lokasi, bukan batas lesi yang presisi. Heatmap diturunkan dari box dan skor, bukan dari peta perhatian model.',
+  'Kalimat deskripsi normal (misalnya "sudut kostofrenikus kanan kiri tajam") kadang tetap mendapat box dengan skor tipis di atas ambang, karena model dilatih pada kalimat temuan.',
 ]
 
 const headingSize = 'sm:text-[26px]'

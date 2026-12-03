@@ -1,98 +1,80 @@
 import { SampleCredit } from '@/components/analyze/SampleCredit'
+import type { ImageInfo, SentenceResult } from '@/lib/api'
+import { boxColorVar, boxToPercent } from '@/lib/boxes'
+import { formatScore } from '@/lib/format'
 import { TEASER_IMAGE_URL } from '@/lib/sample'
 import { cn } from '@/lib/utils'
 
 /*
  * Static example result on the openly licensed sample image (public/sample/cardiomegaly.png,
- * never a PadChest-GR image). Boxes and statuses are copied from a real run of the deployed
- * model on this image with the "Coba contoh" report (boxes in % of the image size), including its
- * mistakes: the costophrenic sentence is "found" just above the threshold, with a box on the heart border.
+ * never a PadChest-GR image). IMAGE and RESULTS are copied verbatim from a real POST /api/ground
+ * response of the deployed model for SAMPLE_REPORT on this image (2026-12-03). Do not edit the
+ * numbers by hand: rerun the model and paste its response instead.
  */
 
-interface Box {
-  x1: number
-  y1: number
-  x2: number
-  y2: number
-}
+const IMAGE: ImageInfo = { width: 818, height: 1024, preview_url: null }
 
-interface TeaserSentence {
-  text: string
-  status: string
-  /** Tailwind classes for the color swatch (same color order as /analyze). */
-  swatch: string
-  found: boolean
-  box?: { rect: Box; border: string; label: string; labelClass: string }
-}
-
-const SENTENCES: TeaserSentence[] = [
+const RESULTS: SentenceResult[] = [
   {
-    text: 'Tampak kardiomegali.',
-    status: 'Ditemukan · skor box 0,65',
-    swatch: 'bg-box-1',
+    sentence: 'Tampak kardiomegali.',
+    query_en: 'cardiomegaly',
     found: true,
-    box: {
-      rect: { x1: 30, y1: 40, x2: 90, y2: 77 },
-      border: 'border-box-1',
-      label: '1',
-      labelClass: 'bg-box-1 text-box-1-ink',
-    },
+    presence_score: 0.6548947095870972,
+    boxes: [{ x1: 247.1, y1: 410.6, x2: 736.2, y2: 785.8, score: 0.6548947095870972 }],
   },
   {
-    text: 'Tidak tampak pneumotoraks.',
-    status: 'Tidak ditemukan · skor keberadaan 0,00',
-    swatch: 'border-[1.5px] border-text-subtle',
+    sentence: 'Tidak tampak pneumotoraks.',
+    query_en: 'no pneumothorax',
     found: false,
+    presence_score: 0.0017007222631946206,
+    boxes: [],
   },
   {
-    text: 'Sinus kostofrenikus kanan kiri tajam.',
-    status: 'Ditemukan · skor box 0,25',
-    swatch: 'bg-box-3',
-    found: true,
-    box: {
-      rect: { x1: 29, y1: 40, x2: 42, y2: 67 },
-      border: 'border-box-3',
-      label: '3',
-      labelClass: 'bg-box-3 text-box-label-ink',
-    },
+    sentence: 'Tidak tampak efusi pleura.',
+    query_en: 'no pleural effusion',
+    found: false,
+    presence_score: 0.13753245770931244,
+    boxes: [],
   },
 ]
 
-const percent = (rect: Box) => ({
-  left: `${rect.x1}%`,
-  top: `${rect.y1}%`,
-  width: `${rect.x2 - rect.x1}%`,
-  height: `${rect.y2 - rect.y1}%`,
-})
+/** Same wording as the sentence cards on /analyze. */
+function status(r: SentenceResult): string {
+  if (r.found && r.boxes.length > 0) {
+    const best = Math.max(...r.boxes.map((b) => b.score))
+    return `Ditemukan · skor box ${formatScore(best)}`
+  }
+  return `Tidak ditemukan · skor keberadaan ${formatScore(r.presence_score)}`
+}
 
 export function TeaserExample() {
   return (
     <div className="flex flex-wrap overflow-hidden rounded-xl border border-border">
       <figure className="flex flex-[1_1_380px] flex-col items-center justify-center gap-3 bg-viewer-bg p-5">
+        <p className="self-start text-xs text-viewer-text-muted">Contoh keluaran model</p>
         <div className="relative w-full max-w-[300px]">
           <img
             src={TEASER_IMAGE_URL}
-            width={818}
-            height={1024}
-            alt="Contoh hasil pada rontgen dada PA dengan jantung membesar: kotak 1 menandai kardiomegali, kotak 3 menandai kalimat sinus kostofrenikus."
+            width={IMAGE.width}
+            height={IMAGE.height}
+            alt="Contoh keluaran model pada rontgen dada PA dengan jantung membesar: kotak 1 menandai kardiomegali."
             className="block h-auto w-full rounded-md select-none"
             draggable={false}
           />
-          {SENTENCES.map(
-            (s) =>
-              s.box && (
-                <div key={s.text} aria-hidden="true" className="absolute" style={percent(s.box.rect)}>
-                  <div className={cn('size-full rounded border-[2.5px]', s.box.border)} />
-                  <span
-                    className={cn(
-                      'absolute -top-[22px] left-0 rounded px-1.5 py-0.5 text-xs leading-none font-semibold',
-                      s.box.labelClass,
-                    )}
-                  >
-                    {s.box.label}
-                  </span>
-                </div>
-              ),
+          {RESULTS.flatMap((r, i) =>
+            r.found
+              ? r.boxes.map((b, j) => (
+                  <div key={`${i}-${j}`} aria-hidden="true" className="absolute" style={boxToPercent(b, IMAGE)}>
+                    <div className="size-full rounded border-[2.5px]" style={{ borderColor: boxColorVar(i) }} />
+                    <span
+                      className="absolute -top-[22px] left-0 rounded px-1.5 py-0.5 text-xs leading-none font-semibold text-box-label-ink"
+                      style={{ backgroundColor: boxColorVar(i) }}
+                    >
+                      {i + 1}
+                    </span>
+                  </div>
+                ))
+              : [],
           )}
         </div>
         <figcaption>
@@ -103,18 +85,25 @@ export function TeaserExample() {
       <div className="flex flex-[1_1_320px] flex-col gap-3.5 bg-surface-muted p-6 sm:p-7">
         <p className="text-[13px] font-semibold tracking-[0.6px] text-text-muted uppercase">Laporan radiologi</p>
         <ul className="flex flex-col gap-3.5">
-          {SENTENCES.map((s) => (
+          {RESULTS.map((r, i) => (
             <li
-              key={s.text}
+              key={r.sentence}
               className={cn(
                 'flex items-start gap-3 rounded-lg border bg-background p-3.5',
-                s.found ? 'border-border' : 'border-dashed border-border-strong',
+                r.found ? 'border-border' : 'border-dashed border-border-strong',
               )}
             >
-              <span aria-hidden="true" className={cn('mt-[5px] size-3 flex-none rounded-[3px]', s.swatch)} />
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'mt-[5px] size-3 flex-none rounded-[3px]',
+                  !r.found && 'border-[1.5px] border-text-subtle',
+                )}
+                style={r.found ? { backgroundColor: boxColorVar(i) } : undefined}
+              />
               <div>
-                <p className="text-[15px] leading-normal text-text">{s.text}</p>
-                <p className={cn('mt-1 text-[13px]', s.found ? 'text-accent' : 'text-text-muted')}>{s.status}</p>
+                <p className="text-[15px] leading-normal text-text">{r.sentence}</p>
+                <p className={cn('mt-1 text-[13px]', r.found ? 'text-accent' : 'text-text-muted')}>{status(r)}</p>
               </div>
             </li>
           ))}

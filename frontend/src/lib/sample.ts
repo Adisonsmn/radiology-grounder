@@ -10,7 +10,7 @@ export const SAMPLE_IMAGE_URL = import.meta.env.VITE_SAMPLE_IMAGE_URL?.trim() ||
 export const SAMPLE_REPORT = [
   'Tampak kardiomegali.',
   'Tidak tampak pneumotoraks.',
-  'Sinus kostofrenikus kanan kiri tajam.',
+  'Tidak tampak efusi pleura.',
 ].join('\n')
 
 /** Home teaser image: always this file, because the teaser box and the credit below belong to it. */

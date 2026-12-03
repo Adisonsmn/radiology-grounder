@@ -7,7 +7,7 @@ describe('sample', () => {
     expect(splitSentences(SAMPLE_REPORT)).toEqual([
       'Tampak kardiomegali.',
       'Tidak tampak pneumotoraks.',
-      'Sinus kostofrenikus kanan kiri tajam.',
+      'Tidak tampak efusi pleura.',
     ])
   })
 
