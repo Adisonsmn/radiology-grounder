@@ -58,13 +58,16 @@ Change both together.
   `location.{original_acc1,swapped_moved,zero_shot_swapped_moved,neg_side_nacc,neg_side_auroc}`.
   Plus `metrics.zero_shot_note` (str|null), `metrics.dataset_total_boxes`, `metrics.source` (str|null).
   MockEngine returns all null (`{}` findings). Model mode fills `main.ours` and `location.neg_side_*` from
-  `model_info.json` `test_metrics`; version = its `tag`, backbone "Swin-T", updated = `exported` date;
+  `model_info.json` `test_metrics`, replaced by `metrics_extra.json` `side_gating.test_metrics` (E1 test numbers,
+  same key names) only when gating is on and tau_p, tau_b and every `gate_side` parameter equal
+  `side_gating.config` (`side_gating_test_metrics`); version = its `tag`, backbone "Swin-T", updated = `exported` date;
   `main.zero_shot`, `dataset` and the three extra fields come from `backend/metrics_extra.json`
   (committed, aggregate numbers only, never patient data). medrpg, per_finding_ap50 and
   location.original_acc1/swapped_moved stay null (phase-1 numbers are not the final model's).
   The UI hides rows/columns/cards whose values are all null once model info has loaded.
-  Also `thresholds: {"tau_p": float|null, "tau_b": float|null}` (model: `thresholds.json`; mock: nulls),
-  shown in the PDF report header.
+  Also `thresholds: {"tau_p": float|null, "tau_b": float|null, "side_gating": bool}` (model: `thresholds.json`,
+  side_gating = E1 gating on; mock: nulls + false), tau shown in the PDF report header. With side_gating the
+  About page shows `SIDE_GATING_NOTE` under the table and the rule-based side limitation (`src/lib/metrics.ts`).
 - `POST /api/ground` (multipart): `image` (PNG/JPG/DICOM file), `sentences` (JSON array string).
 
 ```json

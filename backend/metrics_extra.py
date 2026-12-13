@@ -4,8 +4,10 @@ Only aggregate numbers, never patient data. Merged into /api/model-info by the m
 """
 
 import json
+import math
 from pathlib import Path
 
+from backend.grounding import gating_params
 from backend.schemas import DatasetMetrics, MethodMetrics, Metrics
 
 METRICS_EXTRA_PATH = Path(__file__).with_name("metrics_extra.json")
@@ -26,3 +28,25 @@ def apply_metrics_extra(metrics: Metrics, extra: dict) -> Metrics:
         if key in extra:
             setattr(merged, key, extra[key])
     return merged
+
+
+def _same(a, b) -> bool:
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return math.isclose(a, b, abs_tol=1e-9)
+    return a == b
+
+
+def side_gating_test_metrics(extra: dict, thresholds: dict, gating: dict | None) -> dict | None:
+    """E1 test metrics (model_info.json `test_metrics` keys) when they describe the running setup.
+
+    Only when gating is on and tau_p, tau_b and every `gate_side` parameter equal the configuration the
+    numbers were measured with (`side_gating.config`); otherwise None and the export's numbers are used.
+    """
+    block = extra.get("side_gating")
+    if gating is None or not block:
+        return None
+    active = {"tau_p": thresholds.get("tau_p"), "tau_b": thresholds.get("tau_b"), **gating_params(gating)}
+    measured = {"mid": 0.5, **block["config"]}
+    if set(active) != set(measured) or not all(_same(active[k], measured[k]) for k in active):
+        return None
+    return dict(block["test_metrics"])

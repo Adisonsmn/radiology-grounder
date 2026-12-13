@@ -66,6 +66,8 @@ export const MetricsSchema = z.object({
 export const ThresholdsSchema = z.object({
   tau_p: z.number().nullable(),
   tau_b: z.number().nullable(),
+  /** E1 side gating is on: model scores include the left/right check (mock: false). */
+  side_gating: z.boolean(),
 })
 
 export const ModelInfoSchema = z.object({

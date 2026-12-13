@@ -8,5 +8,10 @@
     "test":  {"studies": 915,  "sentences": 2112, "boxes": null}
   },
   "dataset_total_boxes": 7733,
-  "source": "Test set PadChest-GR, n = 2.740 query (1.238 positif)."
+  "source": "Test set PadChest-GR, n = 2.740 query (1.238 positif).",
+  "side_gating": {
+    "config": {"tau_p": 0.245, "tau_b": 0.3, "mode": "soft", "margin": 0.05, "alpha": 0.3, "mid": 0.5},
+    "test_metrics": {"AP50": 0.477, "AP50:95": 0.175, "Acc@1": 0.544, "mIoU (set)": 0.445,
+                     "N-Acc": 0.736, "AUROC": 0.854, "N-Acc neg_side": 0.818, "AUROC neg_side": 0.904}
+  }
 }

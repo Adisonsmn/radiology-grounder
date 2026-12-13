@@ -72,7 +72,7 @@ describe('header and footer text', () => {
     backbone: 'Swin-T',
     updated: '2026-12-02',
     metrics: {} as ModelInfo['metrics'],
-    thresholds: { tau_p: 0.2436424, tau_b: 0.3 },
+    thresholds: { tau_p: 0.2436424, tau_b: 0.3, side_gating: false },
   }
   const date = new Date(Date.UTC(2026, 11, 3, 17, 31))
 
@@ -87,7 +87,7 @@ describe('header and footer text', () => {
 
   it('says when model info or thresholds are not available (mock mode)', () => {
     expect(headerLines(undefined, date)[1]).toBe('Model: tidak tersedia')
-    expect(headerLines({ ...info, thresholds: { tau_p: null, tau_b: null } }, date)[2]).toBe('Ambang: tidak tersedia')
+    expect(headerLines({ ...info, thresholds: { tau_p: null, tau_b: null, side_gating: false } }, date)[2]).toBe('Ambang: tidak tersedia')
   })
 
   it('labels pages and credits the sample image with clickable links', () => {

@@ -2,10 +2,20 @@
 
 import json
 
-from backend.metrics_extra import METRICS_EXTRA_PATH, apply_metrics_extra, load_metrics_extra
+from backend.grounding import gating_config
+from backend.metrics_extra import (
+    METRICS_EXTRA_PATH,
+    apply_metrics_extra,
+    load_metrics_extra,
+    side_gating_test_metrics,
+)
 from backend.schemas import LocationMetrics, MethodMetrics, Metrics
 
-ALLOWED_KEYS = {"zero_shot", "zero_shot_note", "dataset", "dataset_total_boxes", "source"}
+ALLOWED_KEYS = {"zero_shot", "zero_shot_note", "dataset", "dataset_total_boxes", "source", "side_gating"}
+# model_info.json test_metrics keys that Engine.info() reads.
+EXPORT_KEYS = {"AP50", "AP50:95", "Acc@1", "mIoU (set)", "N-Acc", "AUROC", "N-Acc neg_side", "AUROC neg_side"}
+E1_THRESHOLDS = {"tau_p": 0.245, "tau_b": 0.3, "nms_iou": 0.5, "topk": 50,
+                 "gating": {"enabled": True, "mode": "soft", "margin": 0.05, "alpha": 0.3}}
 
 
 def test_file_holds_only_aggregate_numbers() -> None:
@@ -15,6 +25,10 @@ def test_file_holds_only_aggregate_numbers() -> None:
     for split in extra["dataset"].values():
         assert set(split) == {"studies", "sentences", "boxes"}
         assert all(v is None or isinstance(v, int) for v in split.values())
+    gating = extra["side_gating"]
+    assert set(gating) == {"config", "test_metrics"}
+    assert set(gating["test_metrics"]) == EXPORT_KEYS
+    assert all(isinstance(v, float) and 0 <= v <= 1 for v in gating["test_metrics"].values())
 
 
 def test_merge_keeps_export_values_and_fills_the_rest() -> None:
@@ -39,3 +53,29 @@ def test_missing_file_changes_nothing(tmp_path) -> None:
     extra = load_metrics_extra(tmp_path / "absent.json")
     assert extra == {}
     assert apply_metrics_extra(Metrics(), extra) == Metrics()
+
+
+# --- E1 side gating test metrics -----------------------------------------------------------------------
+
+
+def _e1(thresholds: dict) -> dict | None:
+    return side_gating_test_metrics(load_metrics_extra(), thresholds, gating_config(thresholds))
+
+
+def test_e1_metrics_for_the_measured_configuration() -> None:
+    metrics = _e1(E1_THRESHOLDS)
+    # Test split, notebook e1_gating_sisi (soft, alpha 0.3, margin 0.05, tau_p 0.245, tau_b 0.300).
+    assert metrics == {"AP50": 0.477, "AP50:95": 0.175, "Acc@1": 0.544, "mIoU (set)": 0.445,
+                       "N-Acc": 0.736, "AUROC": 0.854, "N-Acc neg_side": 0.818, "AUROC neg_side": 0.904}
+
+
+def test_e1_metrics_only_when_the_configuration_matches() -> None:
+    no_gating = {k: v for k, v in E1_THRESHOLDS.items() if k != "gating"}
+    assert _e1(no_gating) is None
+    assert _e1({**E1_THRESHOLDS, "gating": {**E1_THRESHOLDS["gating"], "enabled": False}}) is None
+    assert _e1({**E1_THRESHOLDS, "tau_p": 0.2436424344778061}) is None  # old threshold
+    assert _e1({**E1_THRESHOLDS, "gating": {**E1_THRESHOLDS["gating"], "alpha": 0.5}}) is None
+    assert _e1({**E1_THRESHOLDS, "gating": {"enabled": True}}) is None  # gate_side defaults = hard mode
+    # Keys left out fall back to gate_side's defaults: margin 0.05 and mid 0.5 are the measured ones.
+    assert _e1({**E1_THRESHOLDS, "gating": {"enabled": True, "mode": "soft", "alpha": 0.3}}) is not None
+    assert side_gating_test_metrics({}, E1_THRESHOLDS, gating_config(E1_THRESHOLDS)) is None

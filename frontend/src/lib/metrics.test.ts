@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type MethodMetrics, type ModelInfo, ModelInfoSchema } from '@/lib/api'
+import { type MethodMetrics, type Metrics, type ModelInfo, ModelInfoSchema } from '@/lib/api'
 import {
   DATASET_COLUMNS,
   DATASET_ROWS,
@@ -8,6 +8,8 @@ import {
   FULL_METRIC_COLUMNS,
   locationRows,
   MODEL_ROWS,
+  SIDE_GATING_NOTE,
+  sideLimitation,
   visibleTable,
 } from '@/lib/metrics'
 
@@ -34,7 +36,7 @@ const mockInfo: ModelInfo = {
     dataset_total_boxes: null,
     source: null,
   },
-  thresholds: { tau_p: null, tau_b: null },
+  thresholds: { tau_p: null, tau_b: null, side_gating: false },
 }
 
 describe('ModelInfoSchema', () => {
@@ -144,5 +146,32 @@ describe('locationRows', () => {
     })
     expect(rows.map((r) => r.value)).toEqual([0.5, 0.1])
     expect(locationRows(mockInfo.metrics.location)).toEqual([])
+  })
+})
+
+describe('sideLimitation', () => {
+  const location = (nacc: number | null, auroc: number | null) =>
+    ({ neg_side_nacc: nacc, neg_side_auroc: auroc }) as Metrics['location']
+
+  it('describes the model weakness without side gating', () => {
+    expect(sideLimitation(location(0.3143939, 0.6733260), false)).toBe(
+      'Model lemah membedakan sisi kiri dan kanan (N-Acc neg_side 0,314; AUROC neg_side 0,673), ' +
+        'sehingga kalimat dengan sisi yang salah sering tetap mendapat box.',
+    )
+  })
+
+  it('explains the rule-based side check when E1 gating is on', () => {
+    const text = sideLimitation(location(0.818, 0.904), true)
+    expect(text).toContain('Model sendiri mengabaikan kata kiri/kanan.')
+    expect(text).toContain('(N-Acc neg_side 0,818; AUROC neg_side 0,904)')
+    expect(text).toContain('Kalimat bilateral atau tanpa sisi tidak diperiksa.')
+  })
+
+  it('shows placeholders while the numbers are missing', () => {
+    expect(sideLimitation(undefined, false)).toContain('N-Acc neg_side [nilai]; AUROC neg_side [nilai]')
+  })
+
+  it('has a note for the evaluation table', () => {
+    expect(SIDE_GATING_NOTE).toMatch(/^Skor Radiology Report Grounder sudah termasuk verifikasi sisi \(E1\)/)
   })
 })

@@ -15,9 +15,9 @@ import {
   FULL_METRIC_COLUMNS,
   locationRows,
   MODEL_ROWS,
+  SIDE_GATING_NOTE,
+  sideLimitation,
 } from '@/lib/metrics'
-import type { MetricValue, Metrics } from '@/lib/api'
-import { formatScore } from '@/lib/format'
 import { modelInfoQuery } from '@/lib/queries'
 
 const LIMITATIONS = [
@@ -30,19 +30,11 @@ const LIMITATIONS = [
 
 const headingSize = 'sm:text-[26px]'
 
-const score = (value: MetricValue | undefined) => (value == null ? '[nilai]' : formatScore(value))
-
-/** Left/right weakness, with the numbers from the location test (placeholders until they exist). */
-function sideLimitation(location: Metrics['location'] | undefined): string {
-  return (
-    `Model lemah membedakan sisi kiri dan kanan (N-Acc neg_side ${score(location?.neg_side_nacc)}; ` +
-    `AUROC neg_side ${score(location?.neg_side_auroc)}), sehingga kalimat dengan sisi yang salah sering tetap mendapat box.`
-  )
-}
-
 export function AboutPage() {
-  const metrics = useQuery(modelInfoQuery).data?.metrics
-  const limitations = [...LIMITATIONS, sideLimitation(metrics?.location)]
+  const info = useQuery(modelInfoQuery).data
+  const metrics = info?.metrics
+  const sideGating = info?.thresholds.side_gating ?? false
+  const limitations = [...LIMITATIONS, sideLimitation(metrics?.location, sideGating)]
   // Cards without any measured value are hidden (placeholders only while loading).
   const statCards = [
     {
@@ -125,10 +117,11 @@ export function AboutPage() {
           values={metrics?.main}
           minWidthClass="min-w-[720px]"
         />
-        {(metrics?.zero_shot_note || metrics?.source) && (
+        {(metrics?.zero_shot_note || metrics?.source || sideGating) && (
           <div className="mt-2.5 flex flex-col gap-1 text-[13px] leading-relaxed text-text-muted">
-            {metrics.zero_shot_note && <p>Catatan: {metrics.zero_shot_note}</p>}
-            {metrics.source && <p>Sumber: {metrics.source}</p>}
+            {sideGating && <p>Catatan: {SIDE_GATING_NOTE}</p>}
+            {metrics?.zero_shot_note && <p>Catatan: {metrics.zero_shot_note}</p>}
+            {metrics?.source && <p>Sumber: {metrics.source}</p>}
           </div>
         )}
         {statCards.length > 0 && (

@@ -21,7 +21,7 @@ const INFO: ModelInfo = {
   backbone: 'Swin-T',
   updated: '2026-12-02',
   metrics: {} as ModelInfo['metrics'],
-  thresholds: { tau_p: 0.2436424, tau_b: 0.3 },
+  thresholds: { tau_p: 0.2436424, tau_b: 0.3, side_gating: false },
 }
 
 const result = (sentence: string, query: string, isFound: boolean): SentenceResult => ({

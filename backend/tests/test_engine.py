@@ -19,7 +19,8 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from backend.grounding import norm_text, scale_boxes, select_boxes
+from backend.grounding import gating_config, norm_text, scale_boxes, select_boxes
+from backend.metrics_extra import load_metrics_extra, side_gating_test_metrics
 from backend.schemas import GroundResponse
 from backend.translate import (
     EXTRA_TERMS_PATH,
@@ -201,11 +202,16 @@ def test_health_reports_loaded_model(client: TestClient, engine) -> None:
 @needs_model
 def test_model_info_comes_from_export(client: TestClient) -> None:
     info = json.loads((MODEL_DIR / "model_info.json").read_text(encoding="utf-8"))["test_metrics"]
+    thr = json.loads((MODEL_DIR / "thresholds.json").read_text(encoding="utf-8"))
+    # With E1 gating (as measured), the E1 test numbers from metrics_extra.json replace the export's.
+    info = {**info, **(side_gating_test_metrics(load_metrics_extra(), thr, gating_config(thr)) or {})}
     body = client.get("/api/model-info").json()
     assert body["version"] == "ft_tiny" and body["backbone"] == "Swin-T"
     ours = body["metrics"]["main"]["ours"]
     assert ours["ap50"] == info["AP50"] and ours["abstain_acc"] == info["N-Acc"] and ours["miou"] == info["mIoU (set)"]
+    assert ours["acc1"] == info["Acc@1"] and ours["auroc"] == info["AUROC"] and ours["ap50_95"] == info["AP50:95"]
     assert body["metrics"]["location"]["neg_side_nacc"] == info["N-Acc neg_side"]
+    assert body["metrics"]["location"]["neg_side_auroc"] == info["AUROC neg_side"]
     metrics = body["metrics"]
     # Merged from backend/metrics_extra.json.
     assert metrics["main"]["zero_shot"] == {
@@ -219,8 +225,9 @@ def test_model_info_comes_from_export(client: TestClient) -> None:
     assert metrics["per_finding_ap50"] == {}
     assert metrics["location"]["original_acc1"] is None and metrics["location"]["swapped_moved"] is None
     # Decision thresholds straight from the export (shown in the PDF header).
-    thr = json.loads((MODEL_DIR / "thresholds.json").read_text(encoding="utf-8"))
-    assert body["thresholds"] == {"tau_p": thr["tau_p"], "tau_b": thr["tau_b"]}
+    assert body["thresholds"] == {
+        "tau_p": thr["tau_p"], "tau_b": thr["tau_b"], "side_gating": gating_config(thr) is not None,
+    }
 
 
 @needs_model

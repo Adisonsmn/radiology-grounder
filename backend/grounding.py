@@ -6,6 +6,7 @@ are copied as-is from the evaluation. No torch import here, so these run (and ar
 without the model dependencies.
 """
 
+import inspect
 import re
 
 import numpy as np
@@ -83,6 +84,14 @@ def gating_config(thresholds: dict) -> dict | None:
     if kwargs.get("mode", "hard") not in ("hard", "soft"):
         raise ValueError(f"thresholds.json gating.mode must be 'hard' or 'soft', got {kwargs['mode']!r}")
     return kwargs
+
+
+def gating_params(gating: dict) -> dict:
+    """Every `gate_side` parameter in effect: its signature defaults, overridden by `gating`."""
+    defaults = {
+        name: p.default for name, p in inspect.signature(gate_side).parameters.items() if name in GATING_KEYS
+    }
+    return {**defaults, **gating}
 
 
 def checked_side(query_en: str, gating: dict | None) -> str | None:

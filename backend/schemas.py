@@ -77,6 +77,7 @@ class Thresholds(BaseModel):
 
     tau_p: float | None = None  # presence: found = presence_score >= tau_p
     tau_b: float | None = None  # box: keep boxes with score >= tau_b
+    side_gating: bool = False  # E1 side gating is on (thresholds.json "gating"); mock: false
 
 
 class ModelInfo(BaseModel):

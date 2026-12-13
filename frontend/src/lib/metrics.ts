@@ -99,6 +99,27 @@ export function locationRows(location: Metrics['location'] | undefined): StatRow
   return location ? rows.filter((row) => row.value != null) : rows
 }
 
+/** Shown under the evaluation table when the running app uses E1 side gating. */
+export const SIDE_GATING_NOTE =
+  'Skor Radiology Report Grounder sudah termasuk verifikasi sisi (E1): setelah model, kotak yang berada di sisi gambar berlawanan dengan kata kiri/kanan di kalimat diturunkan skornya (α 0,3). Bobot model tidak diubah.'
+
+/** Left/right limitation with the wrong-side negative scores (placeholders until they exist). */
+export function sideLimitation(location: Metrics['location'] | undefined, sideGating: boolean): string {
+  const nacc = formatMetric(location?.neg_side_nacc, '[nilai]', 'score')
+  const auroc = formatMetric(location?.neg_side_auroc, '[nilai]', 'score')
+  if (!sideGating) {
+    return (
+      `Model lemah membedakan sisi kiri dan kanan (N-Acc neg_side ${nacc}; AUROC neg_side ${auroc}), ` +
+      'sehingga kalimat dengan sisi yang salah sering tetap mendapat box.'
+    )
+  }
+  return (
+    'Model sendiri mengabaikan kata kiri/kanan. Aplikasi memeriksa sisi dengan aturan posisi kotak ' +
+    `(N-Acc neg_side ${nacc}; AUROC neg_side ${auroc}), yang mengandaikan foto PA/AP standar dengan pasien ` +
+    'di tengah gambar. Kalimat bilateral atau tanpa sisi tidak diperiksa.'
+  )
+}
+
 const numberFormat = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 3 })
 /** Scores always with 3 decimals, so 1 reads "1,000" and 0.44 reads "0,440". */
 const scoreFormat = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 3, maximumFractionDigits: 3 })

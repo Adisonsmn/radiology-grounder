@@ -20,7 +20,7 @@ from transformers import AutoProcessor, GroundingDinoForObjectDetection
 
 from backend.grounding import checked_side, gate_side, gating_config, nms_np, norm_text, scale_boxes, select_boxes
 from backend.imaging import is_dicom, load_image, to_png_data_url
-from backend.metrics_extra import apply_metrics_extra, load_metrics_extra
+from backend.metrics_extra import apply_metrics_extra, load_metrics_extra, side_gating_test_metrics
 from backend.schemas import (
     Box,
     GroundingOutput,
@@ -145,7 +145,11 @@ class Engine:
         info = self._read_model_info()
         # Same file load() uses; read here too so model-info works before the weights are loaded.
         thresholds = getattr(self, "thresholds", None) or _read_json(self.model_dir / "thresholds.json")
+        gating = gating_config(thresholds)
         test = info.get("test_metrics") or {}
+        # With E1 gating the app no longer runs the exported model alone: use the E1 test numbers
+        # (backend/metrics_extra.json) when they were measured with exactly this configuration.
+        test = {**test, **(side_gating_test_metrics(self._metrics_extra, thresholds, gating) or {})}
         tag = str(info.get("tag", "ft_tiny"))
         metrics = Metrics(
             main={
@@ -169,7 +173,9 @@ class Engine:
             updated=str(info.get("exported", ""))[:10],  # "2026-12-02 16:05" -> date
             # Zero-shot scores, dataset counts and notes are not in the export: backend/metrics_extra.json.
             metrics=apply_metrics_extra(metrics, self._metrics_extra),
-            thresholds=Thresholds(tau_p=thresholds.get("tau_p"), tau_b=thresholds.get("tau_b")),
+            thresholds=Thresholds(
+                tau_p=thresholds.get("tau_p"), tau_b=thresholds.get("tau_b"), side_gating=gating is not None
+            ),
         )
 
     def ground(self, image_bytes: bytes, filename: str, sentences: list[str]) -> GroundingOutput:
