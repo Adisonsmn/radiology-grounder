@@ -1,6 +1,7 @@
 """Real grounding engine: fine-tuned Grounding DINO (Hugging Face save_pretrained folder).
 
-Inference follows the notebook's `Grounder` (reference/radiology_grounder.ipynb, cell 11.1).
+Inference follows the notebook's `Grounder` (reference/radiology_grounder.ipynb, cell 11.1), plus the
+E1 side gating (`gate_side`) between `postprocess` and the selection when thresholds.json enables it.
 `special_token_ids`, `phrase_mask`, `postprocess` (cell 5.2), `cxcywh_to_xyxy_t` (cell 4.1) and
 `load_processor` (cell 6.1) are ported as-is; NMS IoU and top-K come from thresholds.json instead of
 the notebook's CFG, and the processor loads from the model folder instead of the hub id.
@@ -17,7 +18,7 @@ import numpy as np
 import torch
 from transformers import AutoProcessor, GroundingDinoForObjectDetection
 
-from backend.grounding import nms_np, norm_text, scale_boxes, select_boxes
+from backend.grounding import checked_side, gate_side, gating_config, nms_np, norm_text, scale_boxes, select_boxes
 from backend.imaging import is_dicom, load_image, to_png_data_url
 from backend.metrics_extra import apply_metrics_extra, load_metrics_extra
 from backend.schemas import (
@@ -123,6 +124,8 @@ class Engine:
             check_model_dir(self.model_dir)
             info = self._read_model_info()
             self.thresholds = _read_json(self.model_dir / "thresholds.json")
+            # E1 side gating: thresholds.json "gating" entry; absent or disabled -> None (no gating).
+            self.gating = gating_config(self.thresholds)
             self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
             # Notebook: bf16 autocast on CUDA only; CPU runs fp32. GROUNDER_FP16=0 turns it off.
             self.use_autocast = self.device.type == "cuda" and os.getenv("GROUNDER_FP16", "1").strip() != "0"
@@ -180,6 +183,9 @@ class Engine:
         for sentence in sentences:
             query_en, _translated = self.translate(sentence)
             pred = self.predict(rgb, query_en)
+            # E1: after postprocess, before selection, on the English text ("left"/"right", "bilateral").
+            if self.gating is not None:
+                pred = gate_side(pred, query_en, **self.gating)
             found, keep = select_boxes(pred["presence"], pred["scores"], self.thresholds["tau_p"], self.thresholds["tau_b"])
             boxes = [
                 Box(x1=x1, y1=y1, x2=x2, y2=y2, score=float(score))
@@ -194,6 +200,7 @@ class Engine:
                     found=found,
                     presence_score=float(pred["presence"]),
                     boxes=boxes,
+                    side_check=checked_side(query_en, self.gating),
                 )
             )
 

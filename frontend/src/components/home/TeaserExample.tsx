@@ -21,6 +21,7 @@ const RESULTS: SentenceResult[] = [
     found: true,
     presence_score: 0.6548947095870972,
     boxes: [{ x1: 247.1, y1: 410.6, x2: 736.2, y2: 785.8, score: 0.6548947095870972 }],
+    side_check: null,
   },
   {
     sentence: 'Tidak tampak pneumotoraks.',
@@ -28,6 +29,7 @@ const RESULTS: SentenceResult[] = [
     found: false,
     presence_score: 0.0017007222631946206,
     boxes: [],
+    side_check: null,
   },
   {
     sentence: 'Tidak tampak efusi pleura.',
@@ -35,6 +37,7 @@ const RESULTS: SentenceResult[] = [
     found: false,
     presence_score: 0.13753245770931244,
     boxes: [],
+    side_check: null,
   },
 ]
 

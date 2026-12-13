@@ -102,6 +102,11 @@ export const SentenceResultSchema = z.object({
   found: z.boolean(),
   presence_score: z.number().min(0).max(1),
   boxes: z.array(BoxSchema),
+  /**
+   * E1 side gating: the patient's side the boxes were checked against (boxes on the opposite image
+   * side were down-weighted). null when gating is off or the sentence names no single side.
+   */
+  side_check: z.enum(['left', 'right']).nullable(),
 })
 
 export const GroundResponseSchema = z.object({

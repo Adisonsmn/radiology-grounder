@@ -24,6 +24,10 @@
   are also English: normal, di, cor, pulmo, sinus); `test_translate_coverage.py` checks English input stays
   untranslated. ("basal" in the notebook's own list is English too; kept as-is.)
   Thresholds come from the model's `thresholds.json`, never hard-coded. One sentence per forward pass.
+  E1 side gating: `side_of` / `gate_side` in `grounding.py` (copied as-is from the evaluation, do not change
+  their logic) run after `postprocess`, before `select_boxes`, on `query_en`; config = `thresholds.json`
+  `"gating": {"enabled", "mode", "margin", "alpha"}` (`gating_config`); missing key or `enabled: false` = no
+  gating (older exports). Patient's left = image right (x > 0.5).
   bf16 autocast only on CUDA (`GROUNDER_FP16=0` disables). `python -m backend.smoke_test` for a quick run.
 - Base deps in `backend/requirements.txt` include pydicom + numpy (DICOM uploads work in mock mode too).
   Model deps live in `backend/requirements-model.txt` (torch, transformers==4.57.6).
@@ -70,9 +74,10 @@ Change both together.
     {"sentence": "Terdapat efusi pleura minimal di basal paru kiri.",
      "query_en": "minimal pleural effusion in left lung base",
      "found": true, "presence_score": 0.87,
-     "boxes": [{"x1": 1210, "y1": 1490, "x2": 1730, "y2": 1820, "score": 0.74}]},
+     "boxes": [{"x1": 1210, "y1": 1490, "x2": 1730, "y2": 1820, "score": 0.74}],
+     "side_check": "left"},
     {"sentence": "Tidak tampak pneumotoraks.", "query_en": "no pneumothorax",
-     "found": false, "presence_score": 0.08, "boxes": []}
+     "found": false, "presence_score": 0.08, "boxes": [], "side_check": null}
   ],
   "model": {"version": "v1", "backbone": "swin-t"},
   "latency_ms": 640
@@ -81,6 +86,9 @@ Change both together.
 
 - Box coordinates are pixels of the ORIGINAL image (after EXIF orientation): ints from the mock,
   1-decimal floats from the model (`int | float` / `z.number()`); the frontend converts to % (`src/lib/boxes.ts`).
+- `side_check`: `"left"|"right"` = the patient side the boxes were checked against by E1 gating; null when
+  gating is off or the sentence names no single side (none / bilateral / both). Mock: as if gating were on.
+  The UI shows "Verifikasi sisi: kiri/kanan" on the card, plus "R"/"L" markers on the image and a legend.
 - `image.preview_url`: model mode sends the windowed DICOM pixels as `data:image/png;base64,...` for DICOM
   input only; PNG/JPG stay null (the browser shows its own object URL).
 - Upload validation: only `.png/.jpg/.jpeg/.dcm`, max 20 MB. Errors return `{"detail": "<Indonesian message>"}`

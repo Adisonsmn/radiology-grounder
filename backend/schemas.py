@@ -117,6 +117,9 @@ class SentenceResult(BaseModel):
     found: bool
     presence_score: float = Field(ge=0.0, le=1.0)
     boxes: list[Box]
+    # E1 side gating: the side ("left"/"right", patient's side) the boxes were checked against.
+    # null when gating is off or the sentence names no single side (none / bilateral).
+    side_check: Literal["left", "right"] | None = None
 
 
 class GroundingOutput(BaseModel):

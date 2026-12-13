@@ -8,6 +8,7 @@ const found = (score: number, boxes = 1): SentenceResult => ({
   found: true,
   presence_score: 0.6548947,
   boxes: Array.from({ length: boxes }, (_, i) => ({ x1: 1, y1: 1, x2: 5, y2: 5, score: score - i * 0.1 })),
+  side_check: null,
 })
 const notFound = (presence: number): SentenceResult => ({
   sentence: 'y',
@@ -15,6 +16,7 @@ const notFound = (presence: number): SentenceResult => ({
   found: false,
   presence_score: presence,
   boxes: [],
+  side_check: null,
 })
 
 describe('buildReportRows', () => {

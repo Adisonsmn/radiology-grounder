@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from backend.engine import Engine
-from backend.grounding import scale_boxes, select_boxes
+from backend.grounding import checked_side, gate_side, scale_boxes, select_boxes
 from backend.imaging import load_image
 
 
@@ -66,6 +66,7 @@ def main() -> None:
     print(f"device     : {engine.device} | autocast bf16: {engine.use_autocast} | load {time.perf_counter() - started:.1f} s")
     thr = engine.thresholds
     print(f"thresholds : tau_p={thr['tau_p']:.4f} tau_b={thr['tau_b']} nms_iou={thr['nms_iou']} topk={thr['topk']}")
+    print(f"gating     : {engine.gating or 'off'}")
 
     image = load_image(args.image.read_bytes(), args.image.name)
     width, height = image.size
@@ -78,13 +79,16 @@ def main() -> None:
             t0 = time.perf_counter()
             query_en, translated = engine.translate(sentence)
             pred = engine.predict(rgb, query_en)
+            if engine.gating is not None:  # same order as Engine.ground: gate, then select
+                pred = gate_side(pred, query_en, **engine.gating)
             found, keep = select_boxes(pred["presence"], pred["scores"], thr["tau_p"], thr["tau_b"])
             boxes = scale_boxes(pred["boxes"][keep], width, height)
             ms = (time.perf_counter() - t0) * 1000
             first = f"{boxes[0]} score {float(pred['scores'][keep][0]):.3f}" if boxes else "-"
             print(f"[{i}] {sentence}")
             print(f"    query_en={query_en!r} (translated={translated}) presence={pred['presence']:.3f} "
-                  f"found={found} boxes={len(boxes)} first={first} latency={ms:.0f} ms")
+                  f"found={found} boxes={len(boxes)} first={first} side_check={checked_side(query_en, engine.gating)} "
+                  f"latency={ms:.0f} ms")
 
     peak = peak_memory_mb()
     print(f"\npeak memory: {peak:.0f} MB" if peak else "\npeak memory: n/a")

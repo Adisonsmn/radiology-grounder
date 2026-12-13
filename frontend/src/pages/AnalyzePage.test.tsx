@@ -128,3 +128,28 @@ describe('AnalyzePage: new analysis without reloading', { timeout: 20_000 }, () 
     expect(resultList()).toBeNull()
   })
 })
+
+describe('AnalyzePage: E1 side verification', { timeout: 20_000 }, () => {
+  const dom = setupDom()
+
+  it('shows R/L patient-side markers, the legend and a side note on single-side sentences', async () => {
+    const page = renderPage()
+    await page.user.upload(page.fileInput, pngFile('a.png'))
+    // Sides are patient sides: R on the image's left, L on its right.
+    expect(within(page.viewer).getByTestId('side-marker-r').textContent).toBe('R')
+    expect(within(page.viewer).getByTestId('side-marker-l').textContent).toBe('L')
+    expect(within(page.viewer).getByText(/kiri pasien tampil di kanan gambar/)).toBeTruthy()
+
+    await pasteReport(page.user)
+    await page.user.click(screen.getByRole('button', { name: 'Analisis' }))
+    await waitFor(() => expect(dom.groundCalls()).toHaveLength(1))
+    const response = groundResponse(SENTENCES)
+    response.results[1].side_check = 'left'
+    await act(async () => dom.groundCalls()[0].respond(response))
+    await waitFor(() => expect(resultList()).not.toBeNull())
+
+    const [cardiomegaly, effusion] = within(resultList()!).getAllByRole('listitem')
+    expect(within(cardiomegaly).queryByTestId('side-note')).toBeNull()
+    expect(within(effusion).getByTestId('side-note').textContent).toBe('Verifikasi sisi: kiri')
+  })
+})

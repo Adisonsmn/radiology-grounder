@@ -10,6 +10,7 @@ import type { Size } from '@/hooks/useAnalysis'
 import { useElementSize } from '@/hooks/useElementSize'
 import type { SentenceResult } from '@/lib/api'
 import { formatResolution } from '@/lib/format'
+import { SIDE_LEGEND } from '@/lib/side'
 import { cn } from '@/lib/utils'
 
 interface XrayViewerProps {
@@ -132,6 +133,22 @@ function fitInside(content: Size, box: Size): Size {
   return { width: Math.floor(content.width * scale), height: Math.floor(content.height * scale) }
 }
 
+/** "R" top-left and "L" top-right: the patient's sides (patient's left shows on the image's right). */
+function SideMarkers() {
+  const marker =
+    'pointer-events-none absolute top-1.5 rounded bg-viewer-overlay px-1.5 text-[11px] leading-[18px] font-bold text-viewer-text-strong select-none'
+  return (
+    <>
+      <span data-testid="side-marker-r" title="Kanan pasien" className={cn(marker, 'left-1.5')}>
+        R
+      </span>
+      <span data-testid="side-marker-l" title="Kiri pasien" className={cn(marker, 'right-1.5')}>
+        L
+      </span>
+    </>
+  )
+}
+
 function DicomPlaceholder() {
   return (
     <div aria-hidden="true" className="absolute inset-0 overflow-hidden bg-viewer-canvas">
@@ -246,6 +263,7 @@ export function XrayViewer(props: XrayViewerProps) {
                     <HeatmapOverlay results={results} imageSize={contentSize} activeIndex={activeIndex} />
                   )}
                   {contentSize && <BoxOverlay results={results} imageSize={contentSize} activeIndex={activeIndex} />}
+                  <SideMarkers />
                 </figure>
               </TransformComponent>
               {!imageSrc && (
@@ -276,6 +294,7 @@ export function XrayViewer(props: XrayViewerProps) {
           <span className="lg:hidden">Ketuk kalimat di bawah untuk menyorot areanya.</span>
         </span>
         <span>Alat bantu edukasi dan riset, bukan alat diagnosis.</span>
+        {hasImage && <span>{SIDE_LEGEND}</span>}
         {props.isSample && imageSrc && <SampleCredit />}
         {props.exportError && (
           <span role="alert" className="text-danger-border">

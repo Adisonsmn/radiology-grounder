@@ -5,6 +5,7 @@ import type { SentenceResult } from '@/lib/api'
 import { boxColorVar } from '@/lib/boxes'
 import { formatScore } from '@/lib/format'
 import { resultScore, type ResultScore } from '@/lib/scores'
+import { sideNote } from '@/lib/side'
 import { cn } from '@/lib/utils'
 
 interface SentenceCardProps {
@@ -29,6 +30,7 @@ export function SentenceCard({ index, sentence, result, state, active, onSelect 
   const found = done && result.found
   const number = index + 1
   const helpId = useId()
+  const side = done ? sideNote(result.side_check) : null
 
   let status: ReactNode
   if (state === 'pending') status = 'Menunggu hasil…'
@@ -69,6 +71,11 @@ export function SentenceCard({ index, sentence, result, state, active, onSelect 
       <span className={cn('text-[13px]', found ? 'text-accent-dark' : 'text-text-muted')}>
         {status}
       </span>
+      {side && (
+        <span data-testid="side-note" className="text-xs text-text-muted">
+          {side}
+        </span>
+      )}
     </span>
   )
 

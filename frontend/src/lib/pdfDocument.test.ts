@@ -30,6 +30,7 @@ const result = (sentence: string, query: string, isFound: boolean): SentenceResu
   found: isFound,
   presence_score: isFound ? 0.65 : 0.002,
   boxes: isFound ? [{ x1: 1, y1: 1, x2: 3, y2: 4, score: 0.654 }] : [],
+  side_check: null,
 })
 
 async function pagesText(bytes: ArrayBuffer): Promise<string[]> {

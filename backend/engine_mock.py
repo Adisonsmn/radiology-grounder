@@ -3,6 +3,7 @@
 import re
 import time
 
+from backend.grounding import checked_side
 from backend.imaging import load_image
 from backend.schemas import Box, GroundingOutput, ImageInfo, Metrics, ModelInfo, SentenceResult
 
@@ -40,6 +41,10 @@ _LOCATIONS: list[tuple[str, str]] = [
 ]
 
 _NEGATION_PREFIX = "tidak tampak"
+
+# The mock reports side_check as if E1 side gating were enabled, so the UI note can be developed
+# without the model. Its boxes are fixed and never gated.
+_MOCK_GATING: dict = {"mode": "soft"}
 
 
 def _is_negated(sentence: str) -> bool:
@@ -90,6 +95,7 @@ class MockEngine:
                         found=False,
                         presence_score=0.08,
                         boxes=[],
+                        side_check=checked_side(_translate(sentence), _MOCK_GATING),
                     )
                 )
                 continue
@@ -108,6 +114,7 @@ class MockEngine:
                     found=True,
                     presence_score=round(max(0.87 - 0.05 * i, 0.5), 2),
                     boxes=[box],
+                    side_check=checked_side(_translate(sentence), _MOCK_GATING),
                 )
             )
         return GroundingOutput(image=ImageInfo(width=width, height=height), results=results)
