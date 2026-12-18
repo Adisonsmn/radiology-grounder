@@ -67,6 +67,8 @@ export function setupDom({ honorAbort = true } = {}) {
     revokeObjectURL,
     /** /api/ground calls, in order. */
     groundCalls: () => calls.filter((c) => c.url === '/api/ground'),
+    /** Calls to one URL, in order. */
+    callsTo: (url: string) => calls.filter((c) => c.url === url),
   }
 }
 

@@ -39,6 +39,8 @@ interface AnalysisState {
   file: File | null
   /** The file is the bundled sample image (its credit must be shown). */
   isSample: boolean
+  /** The file came from "Pakai contoh kasus" (PadChest-GR attribution is shown). */
+  isCaseImage: boolean
   fileError: string | null
   /** Size reported by the <img> element (before any API result arrives). */
   naturalSize: Size | null
@@ -60,11 +62,15 @@ interface AnalysisState {
   lastRequest: GroundRequest | null
   /** Set by "Gambar baru": the upload area takes focus when it appears. */
   focusUpload: boolean
+  /** Id of the last report request ("Coba sendiri" keeps its drawings per run; a retry keeps the id). */
+  reportRun: number | null
+  /** /api/ground practice_case_id of the analyzed image (case bank), else null. */
+  practiceCaseId: string | null
 }
 
 type Action =
   | { type: 'reset' }
-  | { type: 'fileAccepted'; file: File; sample?: boolean }
+  | { type: 'fileAccepted'; file: File; sample?: boolean; caseImage?: boolean }
   | { type: 'fileRejected'; message: string }
   | { type: 'imageLoaded'; size: Size }
   | { type: 'reportChanged'; text: string }
@@ -79,6 +85,7 @@ type Action =
 const initialState: AnalysisState = {
   file: null,
   isSample: false,
+  isCaseImage: false,
   fileError: null,
   naturalSize: null,
   reportText: '',
@@ -94,6 +101,8 @@ const initialState: AnalysisState = {
   error: null,
   lastRequest: null,
   focusUpload: false,
+  reportRun: null,
+  practiceCaseId: null,
 }
 
 const firstFound = (results: (SentenceResult | undefined)[]) => {
@@ -113,6 +122,7 @@ function reducer(state: AnalysisState, action: Action): AnalysisState {
         ...initialState,
         file: action.file,
         isSample: action.sample ?? false,
+        isCaseImage: action.caseImage ?? false,
         reportText: state.reportText,
         heatmap: state.heatmap,
         verify: state.verify,
@@ -138,6 +148,8 @@ function reducer(state: AnalysisState, action: Action): AnalysisState {
           status: 'loading',
           error: null,
           lastRequest: req,
+          reportRun: req.id,
+          practiceCaseId: isRetry ? state.practiceCaseId : null,
         }
       }
       // Phrase: append a pending card (a retry reuses the card it already added).
@@ -163,7 +175,8 @@ function reducer(state: AnalysisState, action: Action): AnalysisState {
           : shown[newIndex]?.found
             ? newIndex
             : state.activeIndex
-      return { ...state, results, imageInfo: data.image, activeIndex, status: 'idle', error: null }
+      const practiceCaseId = req.kind === 'report' ? (data.practice_case_id ?? null) : state.practiceCaseId
+      return { ...state, results, imageInfo: data.image, activeIndex, status: 'idle', error: null, practiceCaseId }
     }
     case 'requestFailed':
       if (state.lastRequest?.id !== action.req.id) return state
@@ -179,6 +192,8 @@ function reducer(state: AnalysisState, action: Action): AnalysisState {
         status: 'idle',
         error: null,
         lastRequest: null,
+        reportRun: null,
+        practiceCaseId: null,
       }
     case 'selectSentence':
       return { ...state, activeIndex: action.index }
@@ -278,21 +293,36 @@ export function useAnalysis() {
     dispatch({ type: 'reset' })
   }, [abortPending])
 
+  /** Load an image from the server and fill in its report ("Coba contoh", "Pakai contoh kasus"). */
+  const loadExample = useCallback(
+    async (url: string, name: string, report: string, kind: 'sample' | 'case') => {
+      try {
+        const res = await fetch(url)
+        if (!res.ok) throw new Error(String(res.status))
+        const blob = await res.blob()
+        abortPending()
+        const file = new File([blob], name, { type: blob.type || 'image/png' })
+        dispatch({ type: 'fileAccepted', file, sample: kind === 'sample', caseImage: kind === 'case' })
+        dispatch({ type: 'reportChanged', text: report })
+      } catch {
+        dispatch({ type: 'fileRejected', message: 'Gambar contoh tidak dapat dimuat.' })
+      }
+    },
+    [abortPending],
+  )
+
   /** "Coba contoh": load the bundled sample image and fill in the sample report. */
   const loadSample = useCallback(async () => {
     if (!SAMPLE_IMAGE_URL) return
-    try {
-      const res = await fetch(SAMPLE_IMAGE_URL)
-      if (!res.ok) throw new Error(String(res.status))
-      const blob = await res.blob()
-      const name = SAMPLE_IMAGE_URL.split('/').pop() || 'contoh.png'
-      abortPending()
-      dispatch({ type: 'fileAccepted', file: new File([blob], name, { type: blob.type || 'image/png' }), sample: true })
-      dispatch({ type: 'reportChanged', text: SAMPLE_REPORT })
-    } catch {
-      dispatch({ type: 'fileRejected', message: 'Gambar contoh tidak dapat dimuat.' })
-    }
-  }, [abortPending])
+    await loadExample(SAMPLE_IMAGE_URL, SAMPLE_IMAGE_URL.split('/').pop() || 'contoh.png', SAMPLE_REPORT, 'sample')
+  }, [loadExample])
+
+  /** "Pakai contoh kasus": a case-bank image with its whole report, one sentence per line. */
+  const loadCase = useCallback(
+    (c: { case_id: string; image_url: string; report: string[] }) =>
+      loadExample(c.image_url, `${c.case_id}.png`, c.report.join('\n'), 'case'),
+    [loadExample],
+  )
 
   const send = (kind: GroundRequest['kind'], sentences: string[], offset: number) => {
     if (!state.file || isLoading) return
@@ -380,6 +410,8 @@ export function useAnalysis() {
     isSample: state.isSample,
     sampleAvailable: SAMPLE_IMAGE_URL !== null,
     loadSample,
+    loadCase,
+    isCaseImage: state.isCaseImage,
     // report
     reportText: state.reportText,
     setReportText: (text: string) => dispatch({ type: 'reportChanged', text }),
@@ -389,6 +421,12 @@ export function useAnalysis() {
     editReport: () => dispatch({ type: 'editReport' }),
     // results
     mode: state.mode,
+    /** The server's results (E1 decision + `verifier`), not filtered by the checkbox. */
+    rawResults: state.results,
+    reportRun: state.reportRun,
+    /** How many of `sentences` came from the report (the rest are "Cari frasa lain" phrases). */
+    reportCount: state.reportCount,
+    practiceCaseId: state.practiceCaseId,
     sentences: state.sentences,
     results,
     cardState,

@@ -2,9 +2,13 @@
 
 import re
 import time
+from io import BytesIO
+
+from PIL import Image, ImageDraw
 
 from backend.grounding import checked_side
 from backend.imaging import load_image
+from backend.practice import Case, CaseBank, Finding
 from backend.schemas import Box, GroundingOutput, ImageInfo, Metrics, ModelInfo, SentenceResult, VerifierResult
 
 # Fixed relative boxes (x1, y1, x2, y2 as fractions of width/height), cycled per sentence.
@@ -133,3 +137,49 @@ class MockEngine:
                 )
             )
         return GroundingOutput(image=ImageInfo(width=width, height=height), results=results)
+
+
+# --- "Coba sendiri" in mock mode ---------------------------------------------------------------------------
+# Synthetic cases (drawn shapes, no patient data). The mock answers sentence i with _RELATIVE_BOXES[i], so in
+# mock_01 the model hits sentence 1 and misses sentence 2; mock_02 has a 2-box finding.
+_MOCK_CASES = [
+    ("mock_01", 18, ["Left pleural effusion.", "Cardiomegaly.", "No pneumothorax."],
+     [("Left pleural effusion.", "pleural effusion", "left", [_RELATIVE_BOXES[0]]),
+      ("Cardiomegaly.", "cardiomegaly", "none", [(0.33, 0.42, 0.72, 0.80)])]),
+    ("mock_02", 45, ["Bilateral apical pleural thickening.", "Aortic elongation."],
+     [("Bilateral apical pleural thickening.", "apical pleural thickening", "both",
+       [(0.16, 0.10, 0.38, 0.22), (0.62, 0.10, 0.84, 0.22)]),
+      ("Aortic elongation.", "aortic elongation", "none", [(0.45, 0.18, 0.62, 0.45)])]),
+    ("mock_03", 75, ["Dorsal scoliosis.", "No other significant findings."],
+     [("Dorsal scoliosis.", "scoliosis", "none", [(0.42, 0.15, 0.58, 0.85)])]),
+]
+
+
+def _mock_case_png(background: int, boxes, width: int = 600, height: int = 750) -> bytes:
+    """Chest-like silhouette with a brighter patch inside each answer box; the background differs per case
+    so the pixel fingerprints never match each other."""
+    img = Image.new("L", (width, height), background)
+    d = ImageDraw.Draw(img)
+    d.ellipse((0.08 * width, 0.08 * height, 0.48 * width, 0.92 * height), fill=background + 60)
+    d.ellipse((0.52 * width, 0.08 * height, 0.92 * width, 0.92 * height), fill=background + 60)
+    d.rectangle((0.46 * width, 0.05 * height, 0.54 * width, 0.95 * height), fill=150)
+    for x1, y1, x2, y2 in boxes:
+        d.ellipse((x1 * width, y1 * height, x2 * width, y2 * height), fill=200)
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def mock_case_bank() -> CaseBank:
+    cases, images = [], {}
+    for cid, background, report, findings in _MOCK_CASES:
+        cases.append(Case(
+            case_id=cid, image=f"{cid}.png", report=tuple(report), image_id=cid,
+            findings=tuple(
+                Finding(text_en=text, gt_boxes=tuple(tuple(b) for b in boxes), category=cat, side=side,
+                        model_e1_hit=(cid, text) == ("mock_01", "Left pleural effusion."))
+                for text, cat, side, boxes in findings
+            ),
+        ))
+        images[f"{cid}.png"] = _mock_case_png(background, [b for *_, boxes in findings for b in boxes])
+    return CaseBank(cases, images)

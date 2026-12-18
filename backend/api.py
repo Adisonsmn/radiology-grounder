@@ -13,10 +13,11 @@ from typing import Literal, Protocol
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.formparsers import MultiPartParser
 
 from backend.imaging import DicomUnavailableError, ImageDecodeError
+from backend.practice import ATTRIBUTION, CaseBank, PracticeInputError, PracticeService, UnknownCaseError
 from backend.schemas import (
     EngineMode,
     ErrorResponse,
@@ -25,6 +26,10 @@ from backend.schemas import (
     HealthResponse,
     ModelInfo,
     ModelRef,
+    PracticeCase,
+    PracticeCasesResponse,
+    PracticeCheckRequest,
+    PracticeCheckResponse,
 )
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB per image
@@ -42,6 +47,8 @@ MultiPartParser.spool_max_size = MAX_REQUEST_BYTES
 MSG_TOO_LARGE = "Ukuran file melebihi batas 20 MB."
 MSG_BAD_TYPE = "Format file tidak didukung. Gunakan PNG, JPG, JPEG, atau DICOM (.dcm)."
 MSG_BAD_IMAGE = "File tidak dapat dibaca sebagai gambar rontgen yang valid."
+MSG_NO_BANK = "Bank kasus latihan belum tersedia di server."
+MSG_NO_CASE = "Kasus latihan tidak ditemukan."
 MSG_NO_DICOM = (
     "Server belum mendukung DICOM karena paket pydicom belum terpasang. "
     "Unggah gambar PNG atau JPG, atau pasang pydicom di server."
@@ -89,7 +96,12 @@ async def _read_upload(image: UploadFile) -> tuple[bytes, str]:
     return data, filename
 
 
-def build_app(engine: GroundingEngine, static_dir: str | Path | None = None) -> FastAPI:
+def build_app(
+    engine: GroundingEngine, static_dir: str | Path | None = None, case_bank: CaseBank | None = None
+) -> FastAPI:
+    """`case_bank`: cases for "Coba sendiri" (None: its endpoints answer 503)."""
+    practice = PracticeService(case_bank) if case_bank is not None else None
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         # Load model weights once, before the first request (MockEngine has nothing to load).
@@ -151,12 +163,48 @@ def build_app(engine: GroundingEngine, static_dir: str | Path | None = None) -> 
         latency_ms = round((time.perf_counter() - started) * 1000)
 
         info = engine.info()
+        # After inference (not timed): is this a practice-case image? Only its id leaves the server here.
+        case_id = await run_in_threadpool(practice.recognize, data, filename) if practice else None
         return GroundResponse(
             image=output.image,
             results=output.results,
             model=ModelRef(version=info.version, backbone=info.backbone),
             latency_ms=latency_ms,
+            practice_case_id=case_id,
         )
+
+    # --- "Coba sendiri": the radiologist's boxes and the model output only leave the server in /check ---
+    def _practice() -> PracticeService:
+        if practice is None:
+            raise HTTPException(503, MSG_NO_BANK)
+        return practice
+
+    @app.get("/api/practice/cases", response_model=PracticeCasesResponse)
+    def practice_cases() -> PracticeCasesResponse:
+        cases = [
+            PracticeCase(**c, image_url=f"/api/practice/cases/{c['case_id']}/image") for c in _practice().public_cases()
+        ]
+        return PracticeCasesResponse(cases=cases, attribution=ATTRIBUTION)
+
+    @app.get("/api/practice/cases/{case_id}/image", response_class=Response)
+    def practice_image(case_id: str) -> Response:
+        service = _practice()
+        case = service.bank.get(case_id)
+        if case is None:
+            raise HTTPException(404, MSG_NO_CASE)
+        return Response(service.bank.image_bytes(case), media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})
+
+    @app.post("/api/practice/check", response_model=PracticeCheckResponse, responses=error_responses)
+    def practice_check(body: PracticeCheckRequest) -> PracticeCheckResponse:
+        # case_id null (own image) works without a bank too: every sentence is compared with the model.
+        service = practice or PracticeService(None)
+        try:
+            items = service.check(body.case_id, [it.model_dump() for it in body.items])
+        except UnknownCaseError:
+            raise HTTPException(404, MSG_NO_CASE)
+        except PracticeInputError as exc:
+            raise HTTPException(400, str(exc))
+        return PracticeCheckResponse(case_id=body.case_id, items=items)
 
     @app.api_route("/api/{_path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     def api_not_found(_path: str):

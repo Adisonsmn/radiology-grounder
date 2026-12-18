@@ -137,10 +137,61 @@ export const GroundResponseSchema = z.object({
   results: z.array(SentenceResultSchema),
   model: ModelRefSchema,
   latency_ms: z.int().nonnegative(),
+  /** "Coba sendiri": id of the case-bank image with the same pixels, else null. Never its boxes. */
+  practice_case_id: z.string().nullish(),
 })
 
 export const ErrorResponseSchema = z.object({
   detail: z.string(),
+})
+
+// --- "Coba sendiri" (backend/schemas.py Practice*): boxes are normalized xyxy, 0..1 of the image ---
+
+export const NormBoxSchema = z.tuple([z.number(), z.number(), z.number(), z.number()])
+export const VerdictSchema = z.enum(['tepat', 'hampir', 'meleset'])
+
+/** "Pakai contoh kasus": image + whole report. Never the radiologist's boxes. */
+export const PracticeCaseSchema = z.object({
+  case_id: z.string(),
+  image_url: z.string(),
+  report: z.array(z.string()),
+})
+
+export const PracticeCasesResponseSchema = z.object({
+  cases: z.array(PracticeCaseSchema),
+  attribution: z.string(),
+})
+
+const ScoreSchema = z.number().min(0).max(1)
+
+export const PracticeModelScoreSchema = z.object({
+  /** not_found: the model reported nothing (score 0). */
+  status: z.enum(['found', 'not_found']),
+  score: ScoreSchema,
+  verdict: VerdictSchema,
+})
+
+/** Without an answer key; score/agreement are null when the user skipped or the model found nothing. */
+export const PracticeVsModelSchema = z.object({
+  model_found: z.boolean(),
+  score: ScoreSchema.nullable(),
+  agreement: z.enum(['tinggi', 'sedang', 'rendah']).nullable(),
+})
+
+export const PracticeItemResultSchema = z.object({
+  index: z.int().nonnegative(),
+  skipped: z.boolean(),
+  has_gt: z.boolean(),
+  /** The radiologist's boxes (answer key), only for sentences that have one. */
+  gt_boxes: z.array(NormBoxSchema).nullable(),
+  user: z.object({ score: ScoreSchema, verdict: VerdictSchema }).nullable(),
+  model: z.object({ e1: PracticeModelScoreSchema, v2: PracticeModelScoreSchema.nullable() }).nullable(),
+  vs_model: z.object({ e1: PracticeVsModelSchema, v2: PracticeVsModelSchema.nullable() }).nullable(),
+})
+
+export const PracticeCheckResponseSchema = z.object({
+  case_id: z.string().nullable(),
+  items: z.array(PracticeItemResultSchema),
 })
 
 export type EngineMode = z.infer<typeof EngineModeSchema>
@@ -159,6 +210,26 @@ export type Box = z.infer<typeof BoxSchema>
 export type SentenceResult = z.infer<typeof SentenceResultSchema>
 export type GroundResponse = z.infer<typeof GroundResponseSchema>
 export type ErrorResponse = z.infer<typeof ErrorResponseSchema>
+export type PracticeCase = z.infer<typeof PracticeCaseSchema>
+export type PracticeCasesResponse = z.infer<typeof PracticeCasesResponseSchema>
+export type PracticeModelScore = z.infer<typeof PracticeModelScoreSchema>
+export type PracticeVsModel = z.infer<typeof PracticeVsModelSchema>
+export type PracticeItemResult = z.infer<typeof PracticeItemResultSchema>
+export type PracticeCheckResponse = z.infer<typeof PracticeCheckResponseSchema>
+
+/** The model decision the browser got from /api/ground, sent back with a check (normalized boxes). */
+export interface PracticeModelDecision {
+  found: boolean
+  boxes: [number, number, number, number][]
+}
+
+export interface PracticeCheckItem {
+  index: number
+  text: string
+  user_boxes: [number, number, number, number][]
+  skipped: boolean
+  model: { e1: PracticeModelDecision; v2: PracticeModelDecision | null }
+}
 
 /** Client-side limits mirroring backend/api.py validation. */
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024
@@ -230,4 +301,21 @@ export function groundImage(image: File, sentences: string[], signal?: AbortSign
   form.append('image', image)
   form.append('sentences', JSON.stringify(sentences))
   return request('/api/ground', GroundResponseSchema, { method: 'POST', body: form, signal })
+}
+
+export function getPracticeCases(): Promise<PracticeCasesResponse> {
+  return request('/api/practice/cases', PracticeCasesResponseSchema)
+}
+
+export function checkPractice(
+  caseId: string | null,
+  items: PracticeCheckItem[],
+  signal?: AbortSignal,
+): Promise<PracticeCheckResponse> {
+  return request('/api/practice/check', PracticeCheckResponseSchema, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ case_id: caseId, items }),
+    signal,
+  })
 }

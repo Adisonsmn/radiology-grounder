@@ -1,0 +1,6 @@
+# tools/build_case_bank.py and its test (backend/tests/test_build_case_bank.py). Not part of the app or the
+# Modal web image. Install: pip install -r tools/requirements.txt
+pandas==3.1.2
+pyarrow==26.0.1
+numpy==2.4.6
+pillow==13.0.0

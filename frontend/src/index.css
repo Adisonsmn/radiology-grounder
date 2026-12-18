@@ -65,6 +65,11 @@
   --box-2-text: #8a4a0b;
   --box-label-ink: #101316; /* number text on any box color */
 
+  /* "Coba sendiri": the user's boxes, the radiologist's (answer key) and the model's */
+  --practice-user: #4c9bff;
+  --practice-gt: #3fb950;
+  --practice-model: #f08a24;
+
   /* Feedback */
   --warning-bg: #fdf6e7;
   --warning-border: #f0d9a8;
@@ -141,6 +146,9 @@
   --color-box-2-ink: var(--box-2-ink);
   --color-box-2-text: var(--box-2-text);
   --color-box-label-ink: var(--box-label-ink);
+  --color-practice-user: var(--practice-user);
+  --color-practice-gt: var(--practice-gt);
+  --color-practice-model: var(--practice-model);
 
   --color-warning-bg: var(--warning-bg);
   --color-warning-border: var(--warning-border);

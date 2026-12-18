@@ -132,13 +132,14 @@ describe('AnalyzePage: new analysis without reloading', { timeout: 20_000 }, () 
 describe('AnalyzePage: E1 side verification', { timeout: 20_000 }, () => {
   const dom = setupDom()
 
-  it('shows R/L patient-side markers, the legend and a side note on single-side sentences', async () => {
+  it('shows R/L patient-side markers (no caption line) and a side note on single-side sentences', async () => {
     const page = renderPage()
     await page.user.upload(page.fileInput, pngFile('a.png'))
     // Sides are patient sides: R on the image's left, L on its right.
     expect(within(page.viewer).getByTestId('side-marker-r').textContent).toBe('R')
     expect(within(page.viewer).getByTestId('side-marker-l').textContent).toBe('L')
-    expect(within(page.viewer).getByText(/kiri pasien tampil di kanan gambar/)).toBeTruthy()
+    // The caption line under the image was removed; the R/L markers stay.
+    expect(within(page.viewer).queryByText(/kiri pasien tampil di kanan gambar/)).toBeNull()
 
     await pasteReport(page.user)
     await page.user.click(screen.getByRole('button', { name: 'Analisis' }))

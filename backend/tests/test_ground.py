@@ -34,7 +34,9 @@ def test_ground_mock_response_matches_schema(client: TestClient) -> None:
     assert resp.status_code == 200, resp.text
 
     body = GroundResponse.model_validate(resp.json())  # raises if shape differs
-    assert set(resp.json()) == {"image", "results", "model", "latency_ms"}
+    # The only field added for "Coba sendiri" (null for images outside the case bank).
+    assert set(resp.json()) == {"image", "results", "model", "latency_ms", "practice_case_id"}
+    assert resp.json()["practice_case_id"] is None
     assert (body.image.width, body.image.height) == (1024, 768)
     assert [r.sentence for r in body.results] == sentences
 

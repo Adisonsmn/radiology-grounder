@@ -156,7 +156,97 @@ class GroundResponse(BaseModel):
     results: list[SentenceResult]
     model: ModelRef
     latency_ms: int = Field(ge=0)
+    # "Coba sendiri": the case-bank image with the same pixels, else null. Never its boxes.
+    practice_case_id: str | None = None
 
 
 class ErrorResponse(BaseModel):
     detail: str
+
+
+# --- "Coba sendiri" on the analysis page ----------------------------------------------------------------
+# Boxes here are normalized xyxy (0..1 of the image width/height), not pixels.
+NormBox = list[float]
+Verdict = Literal["tepat", "hampir", "meleset"]
+
+
+class PracticeCase(BaseModel):
+    """"Pakai contoh kasus": image + whole report. Never the radiologist's boxes."""
+
+    case_id: str
+    image_url: str
+    report: list[str]
+
+
+class PracticeCasesResponse(BaseModel):
+    cases: list[PracticeCase]
+    attribution: str
+
+
+class PracticeModelDecision(BaseModel):
+    """The model's decision for one sentence as the browser got it from /api/ground (normalized boxes)."""
+
+    found: bool
+    boxes: list[NormBox] = []
+
+
+class PracticeModelDecisions(BaseModel):
+    e1: PracticeModelDecision
+    v2: PracticeModelDecision | None = None  # null when the verifier is not loaded
+
+
+class PracticeItem(BaseModel):
+    index: int = Field(ge=0)  # card index on the page
+    text: str
+    user_boxes: list = []  # validated by backend.practice (Indonesian messages)
+    skipped: bool = False  # "Tidak ada (lewati)"
+    model: PracticeModelDecisions
+
+
+class PracticeCheckRequest(BaseModel):
+    case_id: str | None = None  # /api/ground practice_case_id; null = own image (compared with the model only)
+    items: list[PracticeItem]
+
+
+class PracticeScore(BaseModel):
+    score: float = Field(ge=0.0, le=1.0)  # one-to-one matched IoU sum / max(len(a), len(b))
+    verdict: Verdict
+
+
+class PracticeModelScore(BaseModel):
+    status: Literal["found", "not_found"]  # not_found: score 0
+    score: float = Field(ge=0.0, le=1.0)
+    verdict: Verdict
+
+
+class PracticeModelScores(BaseModel):
+    e1: PracticeModelScore
+    v2: PracticeModelScore | None = None
+
+
+class PracticeVsModel(BaseModel):
+    """Without an answer key. score/agreement are null when the user skipped or the model found nothing."""
+
+    model_found: bool
+    score: float | None = Field(default=None, ge=0.0, le=1.0)
+    agreement: Literal["tinggi", "sedang", "rendah"] | None = None
+
+
+class PracticeVsModels(BaseModel):
+    e1: PracticeVsModel
+    v2: PracticeVsModel | None = None
+
+
+class PracticeItemResult(BaseModel):
+    index: int
+    skipped: bool
+    has_gt: bool
+    gt_boxes: list[NormBox] | None = None  # the radiologist's boxes (has_gt only)
+    user: PracticeScore | None = None  # vs the radiologist (has_gt only)
+    model: PracticeModelScores | None = None  # model vs the radiologist (has_gt only)
+    vs_model: PracticeVsModels | None = None  # user vs the model (no answer key)
+
+
+class PracticeCheckResponse(BaseModel):
+    case_id: str | None
+    items: list[PracticeItemResult]

@@ -10,6 +10,7 @@ container never reaches the hub at runtime (HF_HUB_OFFLINE=1).
     modal volume put radiology-grounder-model models/radiology_grounder_ft_tiny /radiology_grounder_ft_tiny
     modal volume put radiology-grounder-model models/verifier2_biovil/verifier2_biovil_ft.pt /verifier2_biovil/verifier2_biovil_ft.pt
     modal volume put radiology-grounder-model models/verifier2_biovil/verifier2_config.json /verifier2_biovil/verifier2_config.json
+    modal volume put radiology-grounder-model case_bank /case_bank     # "Coba sendiri" (tools/modal_case_bank.py)
 
     cd frontend; npm run build; cd ..     # the image copies frontend/dist as built locally
     modal serve modal_app.py              # temporary URL, reloads on file changes
@@ -28,6 +29,7 @@ DIST = ROOT / "frontend" / "dist"
 VOLUME_NAME = "radiology-grounder-model"  # model only: never the dataset volume
 MODEL_DIR = "/vol/radiology_grounder_ft_tiny"
 VERIFIER_DIR = "/vol/verifier2_biovil"  # missing -> the app runs E1 only (reason in the container log)
+CASE_BANK_DIR = "/vol/case_bank"  # "Coba sendiri" cases; missing -> its endpoints answer 503 (reason in the log)
 BAKE_DIR = "/opt/biovil"  # backend/verifier.py, copied on its own for the build step below
 STATIC_DIR = "/root/frontend/dist"
 
@@ -102,6 +104,7 @@ class Web:
     @modal.asgi_app()
     def web(self):
         from backend.api import build_app
+        from backend.practice import load_case_bank
 
         # Same app as locally: 20 MB upload limit, in-memory uploads, Indonesian errors.
-        return build_app(self.engine, static_dir=STATIC_DIR)
+        return build_app(self.engine, static_dir=STATIC_DIR, case_bank=load_case_bank(CASE_BANK_DIR))

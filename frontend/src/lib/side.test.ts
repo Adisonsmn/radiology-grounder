@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SIDE_LEGEND, sideNote } from '@/lib/side'
+import { sideNote } from '@/lib/side'
 
 describe('sideNote', () => {
   it('names the verified patient side in Indonesian', () => {
@@ -9,9 +9,5 @@ describe('sideNote', () => {
 
   it('is null when no single side was checked', () => {
     expect(sideNote(null)).toBeNull()
-  })
-
-  it('explains the radiological convention', () => {
-    expect(SIDE_LEGEND).toBe('Kiri/kanan = sisi pasien (kiri pasien tampil di kanan gambar).')
   })
 })

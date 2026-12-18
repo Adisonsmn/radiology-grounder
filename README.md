@@ -149,6 +149,17 @@ modal volume ls radiology-grounder-model /radiology_grounder_ft_tiny     # harus
 modal volume put radiology-grounder-model models/verifier2_biovil/verifier2_biovil_ft.pt /verifier2_biovil/verifier2_biovil_ft.pt
 modal volume put radiology-grounder-model models/verifier2_biovil/verifier2_config.json /verifier2_biovil/verifier2_config.json
 modal volume ls radiology-grounder-model /verifier2_biovil              # harus 2 file
+# bank kasus "Coba sendiri" (opsional; tanpa ini tombol "Pakai contoh kasus" tidak muncul)
+modal volume put radiology-grounder-model case_bank /case_bank
+modal volume ls radiology-grounder-model /case_bank                     # cases.json + case_XX.png
+```
+
+Bank kasus dibuat sekali di Modal dari volume dataset (read-only, CPU saja, container web tidak
+disentuh); hasilnya diunduh ke `case_bank/` lokal (di-.gitignore) dan ringkasannya dicetak:
+
+```powershell
+modal run tools/modal_case_bank.py                       # ringkasan saja
+modal run tools/modal_case_bank.py --write --out case_bank --demo-dir ..\datatest-demo\drive-download-20261203T162415Z-1-001
 ```
 
 Setiap kali deploy, build frontend dulu (image menyalin `frontend\dist` hasil build lokal):
@@ -175,6 +186,15 @@ belum termasuk CPU/RAM yang jauh lebih kecil.
 menyala terus dan **ditagih per jam** walau tidak dipakai. Setelah demo kembalikan ke
 `min_containers=0` dan deploy ulang. Untuk mematikan aplikasi sepenuhnya:
 `modal app stop radiology-grounder`.
+
+## Coba sendiri (di halaman Analisis)
+
+Centang **Coba sendiri** di samping tombol Analisis: hasil model disembunyikan, Anda menandai sendiri
+area tiap kalimat (maks. 4 kotak, atau "Tidak ada"), lalu **Periksa**. Untuk gambar dari bank kasus
+(PadChest-GR split test, termasuk lewat **Pakai contoh kasus**) kalimat yang sama persis dengan laporan
+aslinya dinilai terhadap kotak radiolog; kalimat lain hanya dibandingkan dengan model (bukan kunci
+jawaban). Lokal: mode mock memakai 3 kasus sintetis; mode model memakai `case_bank/` (atau
+`GROUNDER_CASE_BANK_DIR`).
 
 ## Test
 

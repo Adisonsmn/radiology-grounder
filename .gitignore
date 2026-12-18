@@ -37,3 +37,6 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Practice case bank (PadChest-GR images + radiologist boxes): Modal volume only, never in git
+case_bank/

@@ -1,10 +1,8 @@
 import type { SentenceResult } from '@/lib/api'
 
-/**
- * Patient sides. Chest X-rays are viewed as if facing the patient: the patient's right is on the
- * image's left and the patient's left on the image's right (the E1 side gating uses the same rule).
- */
-export const SIDE_LEGEND = 'Kiri/kanan = sisi pasien (kiri pasien tampil di kanan gambar).'
+// Patient sides. Chest X-rays are viewed as if facing the patient: the patient's right is on the
+// image's left and the patient's left on the image's right (the E1 side gating uses the same rule).
+// The viewer shows this with "R"/"L" markers only (components/analyze/SideMarkers.tsx).
 
 const SIDE_LABEL: Record<NonNullable<SentenceResult['side_check']>, string> = {
   left: 'kiri',

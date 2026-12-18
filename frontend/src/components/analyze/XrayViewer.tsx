@@ -1,4 +1,4 @@
-import { ImagePlus, Minus, Plus } from 'lucide-react'
+import { Hand, ImagePlus, Minus, Plus } from 'lucide-react'
 import { useState, type DragEvent, type ReactNode } from 'react'
 import { TransformComponent, TransformWrapper, useControls } from 'react-zoom-pan-pinch'
 import { BoxOverlay } from '@/components/analyze/BoxOverlay'
@@ -10,7 +10,7 @@ import type { Size } from '@/hooks/useAnalysis'
 import { useElementSize } from '@/hooks/useElementSize'
 import type { SentenceResult } from '@/lib/api'
 import { formatResolution } from '@/lib/format'
-import { SIDE_LEGEND } from '@/lib/side'
+import { SideMarkers } from '@/components/analyze/SideMarkers'
 import { cn } from '@/lib/utils'
 
 interface XrayViewerProps {
@@ -39,6 +39,15 @@ interface XrayViewerProps {
   onReplaceFile: (file: File) => void
   /** Shown when there is no image yet (the dropzone). */
   emptyState: ReactNode
+  /** "Coba sendiri": layer in the image frame (drawing / revealed boxes), positioned in % of the image. */
+  practiceLayer?: ReactNode
+  /**
+   * Drawing is active: a drag draws instead of panning. "Geser" switches the drag back to panning;
+   * wheel and pinch zoom keep working.
+   */
+  drawing?: { panMode: boolean; onTogglePan: () => void } | null
+  /** Extra attribution in the status bar (case-bank image). */
+  credit?: ReactNode
 }
 
 const controlClass =
@@ -75,6 +84,7 @@ function Toolbar(props: {
   pdfBusy: boolean
   onDownloadPdf: () => void
   onNewImage: () => void
+  drawing?: XrayViewerProps['drawing']
 }) {
   const { zoomIn, zoomOut } = useControls()
   return (
@@ -103,6 +113,18 @@ function Toolbar(props: {
         >
           Heatmap
         </button>
+        {props.drawing && (
+          <button
+            type="button"
+            aria-pressed={props.drawing.panMode}
+            onClick={props.drawing.onTogglePan}
+            title="Seret untuk menggeser gambar (bukan menggambar kotak)"
+            className={cn(controlClass, 'gap-1.5 px-3', props.drawing.panMode && 'border-box-1 bg-viewer-toggle-active')}
+          >
+            <Hand aria-hidden="true" className="size-4" />
+            Geser
+          </button>
+        )}
         <IconButton label="Perkecil" onClick={() => zoomOut()} disabled={!props.hasImage}>
           <Minus aria-hidden="true" className="size-4" />
         </IconButton>
@@ -131,22 +153,6 @@ function fitInside(content: Size, box: Size): Size {
   if (box.width <= 0 || box.height <= 0) return { width: 0, height: 0 }
   const scale = Math.min(box.width / content.width, box.height / content.height)
   return { width: Math.floor(content.width * scale), height: Math.floor(content.height * scale) }
-}
-
-/** "R" top-left and "L" top-right: the patient's sides (patient's left shows on the image's right). */
-function SideMarkers() {
-  const marker =
-    'pointer-events-none absolute top-1.5 rounded bg-viewer-overlay px-1.5 text-[11px] leading-[18px] font-bold text-viewer-text-strong select-none'
-  return (
-    <>
-      <span data-testid="side-marker-r" title="Kanan pasien" className={cn(marker, 'left-1.5')}>
-        R
-      </span>
-      <span data-testid="side-marker-l" title="Kiri pasien" className={cn(marker, 'right-1.5')}>
-        L
-      </span>
-    </>
-  )
 }
 
 function DicomPlaceholder() {
@@ -216,7 +222,8 @@ export function XrayViewer(props: XrayViewerProps) {
         minScale={1}
         maxScale={8}
         wheel={{ step: 0.2 }}
-        doubleClick={{ step: 0.7 }}
+        doubleClick={{ step: 0.7, disabled: !!props.drawing }}
+        panning={{ disabled: !!props.drawing && !props.drawing.panMode }}
       >
         <Toolbar
           label={label}
@@ -230,6 +237,7 @@ export function XrayViewer(props: XrayViewerProps) {
           pdfBusy={props.pdfBusy}
           onDownloadPdf={props.onDownloadPdf}
           onNewImage={props.onNewImage}
+          drawing={props.drawing}
         />
 
         <div className="relative flex min-h-0 flex-1 flex-col">
@@ -263,6 +271,7 @@ export function XrayViewer(props: XrayViewerProps) {
                     <HeatmapOverlay results={results} imageSize={contentSize} activeIndex={activeIndex} />
                   )}
                   {contentSize && <BoxOverlay results={results} imageSize={contentSize} activeIndex={activeIndex} />}
+                  {props.practiceLayer}
                   <SideMarkers />
                 </figure>
               </TransformComponent>
@@ -294,8 +303,8 @@ export function XrayViewer(props: XrayViewerProps) {
           <span className="lg:hidden">Ketuk kalimat di bawah untuk menyorot areanya.</span>
         </span>
         <span>Alat bantu edukasi dan riset, bukan alat diagnosis.</span>
-        {hasImage && <span>{SIDE_LEGEND}</span>}
         {props.isSample && imageSrc && <SampleCredit />}
+        {imageSrc && props.credit}
         {props.exportError && (
           <span role="alert" className="text-danger-border">
             {props.exportError}

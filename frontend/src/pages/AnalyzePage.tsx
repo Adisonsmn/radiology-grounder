@@ -3,12 +3,18 @@ import { useRef } from 'react'
 import { Dropzone } from '@/components/analyze/Dropzone'
 import { ReportPanel } from '@/components/analyze/ReportPanel'
 import { XrayViewer } from '@/components/analyze/XrayViewer'
+import { PracticeViewerLayer } from '@/components/practice/PracticeViewerLayer'
 import { useAnalysis } from '@/hooks/useAnalysis'
+import { usePractice } from '@/hooks/usePractice'
 import { IMAGE_ACCEPT } from '@/lib/imageFile'
+import { PRACTICE_ATTRIBUTION } from '@/lib/practice'
 import { healthQuery } from '@/lib/queries'
 
 export function AnalyzePage() {
   const analysis = useAnalysis()
+  const practice = usePractice(analysis)
+  // "Coba sendiri" before and after "Periksa": no model boxes, heatmap or exports in the viewer.
+  const hideModel = practice.hiding || practice.reviewing
   // Ask early: starts a sleeping server while the user picks an image, and tells the loading hint
   // whether inference runs on GPU or CPU.
   useQuery(healthQuery)
@@ -40,20 +46,24 @@ export function AnalyzePage() {
         imageSize={analysis.imageSize}
         isDicom={analysis.isDicom}
         onImageLoaded={analysis.onImageLoaded}
-        results={analysis.results}
-        activeIndex={analysis.activeIndex}
-        heatmap={analysis.heatmap}
+        results={hideModel ? [] : analysis.results}
+        activeIndex={hideModel ? null : analysis.activeIndex}
+        heatmap={analysis.heatmap && !hideModel}
         onToggleHeatmap={analysis.toggleHeatmap}
-        canDownload={analysis.canDownload}
+        canDownload={analysis.canDownload && !hideModel}
         onDownload={analysis.download}
         exportError={analysis.exportError}
-        loading={analysis.isLoading && analysis.pendingKind === 'report'}
+        // While practicing the user draws during inference: no overlay over the image.
+        loading={analysis.isLoading && analysis.pendingKind === 'report' && !practice.active}
         isSample={analysis.isSample}
-        canDownloadPdf={analysis.canDownloadPdf}
+        canDownloadPdf={analysis.canDownloadPdf && !hideModel}
         pdfBusy={analysis.pdfBusy}
         onDownloadPdf={analysis.downloadPdf}
         onNewImage={analysis.newImage}
         onReplaceFile={analysis.selectFile}
+        practiceLayer={practice.active ? <PracticeViewerLayer practice={practice} analysis={analysis} /> : null}
+        drawing={practice.canDraw && practice.activeIndex !== null ? { panMode: practice.panMode, onTogglePan: practice.togglePan } : null}
+        credit={analysis.isCaseImage || analysis.practiceCaseId ? <span>{PRACTICE_ATTRIBUTION}</span> : null}
         emptyState={
           <Dropzone
             onFile={analysis.selectFile}
@@ -66,7 +76,7 @@ export function AnalyzePage() {
         }
       />
 
-      <ReportPanel analysis={analysis} onReplaceImage={openFilePicker} />
+      <ReportPanel analysis={analysis} onReplaceImage={openFilePicker} practice={practice} />
     </div>
   )
 }
