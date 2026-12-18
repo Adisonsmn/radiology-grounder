@@ -33,7 +33,12 @@ from backend.grounding import (
     select_boxes,
 )
 from backend.imaging import is_dicom, load_image, to_png_data_url
-from backend.metrics_extra import apply_metrics_extra, load_metrics_extra, side_gating_test_metrics
+from backend.metrics_extra import (
+    apply_metrics_extra,
+    load_metrics_extra,
+    side_gating_test_metrics,
+    verifier_test_metrics,
+)
 from backend.schemas import (
     Box,
     GroundingOutput,
@@ -44,6 +49,7 @@ from backend.schemas import (
     ModelInfo,
     SentenceResult,
     Thresholds,
+    VerifierComparison,
     VerifierResult,
     VerifierThresholds,
 )
@@ -58,6 +64,18 @@ REQUIRED_FILES = (
     "special_tokens_map.json", "vocab.txt", "thresholds.json", "term_map_id_en.json", "model_info.json",
 )
 BACKBONES = {"tiny": "Swin-T", "base": "Swin-B"}
+
+
+def _method_metrics(test: dict) -> MethodMetrics:
+    """model_info.json `test_metrics` keys -> one row of the evaluation table."""
+    return MethodMetrics(
+        ap50=test.get("AP50"),
+        ap50_95=test.get("AP50:95"),
+        acc1=test.get("Acc@1"),
+        miou=test.get("mIoU (set)"),
+        abstain_acc=test.get("N-Acc"),
+        auroc=test.get("AUROC"),
+    )
 
 
 # --- ported from the notebook ---------------------------------------------------------------------
@@ -194,28 +212,32 @@ class Engine:
         test = info.get("test_metrics") or {}
         # With E1 gating the app no longer runs the exported model alone: use the E1 test numbers
         # (backend/metrics_extra.json) when they were measured with exactly this configuration.
-        test = {**test, **(side_gating_test_metrics(self._metrics_extra, thresholds, gating) or {})}
+        e1 = side_gating_test_metrics(self._metrics_extra, thresholds, gating)
+        test = {**test, **(e1 or {})}
+        # V2 (E1 + BioViL verifier): its numbers only when measured with exactly the loaded configuration.
+        v2 = verifier_test_metrics(self._metrics_extra, self.verifier_cfg, e1 is not None)
         tag = str(info.get("tag", "ft_tiny"))
+        main = {"ours": _method_metrics(test)}
+        if v2:
+            main["ours_verifier"] = _method_metrics(v2["test_metrics"])
         metrics = Metrics(
-            main={
-                "ours": MethodMetrics(
-                    ap50=test.get("AP50"),
-                    ap50_95=test.get("AP50:95"),
-                    acc1=test.get("Acc@1"),
-                    miou=test.get("mIoU (set)"),
-                    abstain_acc=test.get("N-Acc"),
-                    auroc=test.get("AUROC"),
-                )
-            },
+            main=main,
             location=LocationMetrics(
                 neg_side_nacc=test.get("N-Acc neg_side"),
                 neg_side_auroc=test.get("AUROC neg_side"),
             ),
         )
+        if v2:
+            metrics.verifier = VerifierComparison(**v2["comparison"], source=v2.get("source"))
+        # What actually runs: the export, plus E1 side gating and the verifier when they are on.
+        version = tag + (" + E1" if gating is not None else "") + (" + verifier BioViL" if self.verifier_cfg else "")
+        updated = str(info.get("exported", ""))[:10]  # "2026-12-02 16:05" -> date
+        if self.verifier_cfg:
+            updated = str((self._metrics_extra.get("verifier") or {}).get("updated") or updated)
         return ModelInfo(
-            version=tag,
+            version=version,
             backbone=BACKBONES.get(tag.rsplit("_", 1)[-1], "Swin-T"),
-            updated=str(info.get("exported", ""))[:10],  # "2026-12-02 16:05" -> date
+            updated=updated,
             # Zero-shot scores, dataset counts and notes are not in the export: backend/metrics_extra.json.
             metrics=apply_metrics_extra(metrics, self._metrics_extra),
             thresholds=Thresholds(

@@ -1,5 +1,5 @@
 import type { MetricValue } from '@/lib/api'
-import { formatMetric, type TableColumn, type TableRow, visibleTable } from '@/lib/metrics'
+import { formatMetric, NOT_MEASURED, type TableColumn, type TableRow, visibleTable } from '@/lib/metrics'
 import { cn } from '@/lib/utils'
 
 interface MetricsTableProps<R extends string, C extends string> {
@@ -66,7 +66,8 @@ export function MetricsTable<R extends string, C extends string>({
                   key={col.key}
                   className={cn('px-4 py-3 tabular-nums', row.emphasis ? 'text-text' : 'text-text-muted')}
                 >
-                  {formatMetric(values?.[row.key]?.[col.key], placeholder, kind)}
+                  {/* Loading: placeholder; loaded but this cell null: "belum diukur". */}
+                  {formatMetric(values?.[row.key]?.[col.key], values ? NOT_MEASURED : placeholder, row.kind ?? kind)}
                 </td>
               ))}
             </tr>

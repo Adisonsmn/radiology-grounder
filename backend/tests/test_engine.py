@@ -208,7 +208,17 @@ def test_model_info_comes_from_export(client: TestClient, engine) -> None:
     # With E1 gating (as measured), the E1 test numbers from metrics_extra.json replace the export's.
     info = {**info, **(side_gating_test_metrics(load_metrics_extra(), thr, gating_config(thr)) or {})}
     body = client.get("/api/model-info").json()
-    assert body["version"] == "ft_tiny" and body["backbone"] == "Swin-T"
+    # The version names what runs: the export, E1 side gating, the verifier (when it loaded).
+    gated = gating_config(thr) is not None
+    expected = "ft_tiny" + (" + E1" if gated else "") + (" + verifier BioViL" if engine.verifier is not None else "")
+    assert body["version"] == expected and body["backbone"] == "Swin-T"
+    if engine.verifier is not None and gated:
+        # V2 measured with exactly this configuration: V2 row + E1/V2 comparison from metrics_extra.json.
+        assert body["updated"] == "2026-12-18"
+        v2 = body["metrics"]["main"]["ours_verifier"]
+        assert v2 == {"ap50": 0.477, "ap50_95": 0.175, "acc1": 0.544, "miou": None, "abstain_acc": None, "auroc": 0.893}
+        assert body["metrics"]["verifier"]["v2"]["hallucinations"] == 255
+        assert body["metrics"]["verifier"]["e1"]["hallucinations"] == 396
     ours = body["metrics"]["main"]["ours"]
     assert ours["ap50"] == info["AP50"] and ours["abstain_acc"] == info["N-Acc"] and ours["miou"] == info["mIoU (set)"]
     assert ours["acc1"] == info["Acc@1"] and ours["auroc"] == info["AUROC"] and ours["ap50_95"] == info["AP50:95"]
@@ -250,7 +260,8 @@ def test_ground_png_with_model(client: TestClient, engine) -> None:
     assert body.image.preview_url is None  # PNG/JPG: the browser shows its own copy
     assert body.results[0].query_en == "mild cardiomegaly"
     assert body.latency_ms > 0
-    assert body.model.version == "ft_tiny"
+    assert body.model.version == engine.info().version  # e.g. "ft_tiny + E1 + verifier BioViL"
+    assert body.model.version.startswith("ft_tiny")
     if engine.verifier is not None:
         assert 0 <= body.results[0].verifier.v <= 1
     _assert_boxes_inside(body)

@@ -7,7 +7,7 @@ import { Disclaimer } from '@/components/layout/Disclaimer'
 import { MetricsTable } from '@/components/layout/MetricsTable'
 import { PageBadge } from '@/components/layout/PageBadge'
 import { SectionHeading } from '@/components/layout/SectionHeading'
-import { HOME_METRIC_COLUMNS, MODEL_ROWS } from '@/lib/metrics'
+import { HOME_METRIC_COLUMNS, modelRows } from '@/lib/metrics'
 import { modelInfoQuery } from '@/lib/queries'
 
 const REPO_URL = import.meta.env.VITE_REPO_URL?.trim()
@@ -23,7 +23,11 @@ const STEPS = [
   },
   {
     title: 'Lihat area temuan',
-    body: 'Klik kalimat untuk menyorot kotak dan heatmap-nya, lengkap dengan skor keyakinan.',
+    body: 'Klik kalimat untuk menyorot kotak dan heatmap-nya, lengkap dengan skor dan verifikasi BioViL. Unduh hasilnya sebagai PNG atau PDF.',
+  },
+  {
+    title: 'Coba sendiri',
+    body: 'Centang "Coba sendiri" atau pakai contoh kasus, tandai area tiap kalimat, lalu periksa jawaban Anda terhadap kotak radiolog atau model.',
   },
 ]
 
@@ -94,8 +98,8 @@ export function HomePage() {
         <SectionHeading id="cara-kerja" className="mb-6">
           Cara kerja
         </SectionHeading>
-        {/* 1 column on phones, 3 from md: avoids the 2 + 1 orphan the design's auto-fit grid gives at 768px */}
-        <ol className="grid grid-cols-1 gap-5 md:grid-cols-3">
+        {/* 1 column on phones, 2 from md, 4 from lg: no orphan card at any width */}
+        <ol className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
           {STEPS.map((step, i) => (
             <li key={step.title} className="rounded-xl border border-border p-6">
               <span
@@ -119,7 +123,7 @@ export function HomePage() {
         <MetricsTable
           caption="Ringkasan hasil evaluasi per model"
           rowHeader="Model"
-          rows={MODEL_ROWS}
+          rows={modelRows(info.data?.metrics.main)}
           columns={HOME_METRIC_COLUMNS}
           values={info.data?.metrics.main}
         />

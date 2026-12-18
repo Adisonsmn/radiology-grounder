@@ -275,6 +275,19 @@ def test_model_info_reports_v2_thresholds_only_when_loaded(translator) -> None:
     assert _engine(translator, pred, None).info().thresholds.verifier is None
 
 
+def test_model_info_shows_v2_numbers_and_version_only_with_the_verifier(translator) -> None:
+    pred = make_pred([0.5], [0.5])
+    with_v2 = _engine(translator, pred, FakeVerifier(V)).info()
+    assert with_v2.version.endswith(" + E1 + verifier BioViL") and with_v2.updated == "2026-12-18"
+    assert with_v2.metrics.main.ours_verifier.auroc == 0.893
+    assert with_v2.metrics.main.ours_verifier.abstain_acc is None  # not measured for V2
+    assert with_v2.metrics.verifier.v2.hallucinations == 255
+    e1_only = _engine(translator, pred, None).info()
+    assert e1_only.version.endswith(" + E1") and "verifier" not in e1_only.version
+    assert e1_only.metrics.main.ours_verifier.auroc is None and e1_only.metrics.verifier.v2.f1 is None
+    assert e1_only.metrics.main.ours.auroc == 0.854  # E1 numbers unchanged
+
+
 def _loading_engine(tmp_path: Path, thresholds: dict = E1):
     from backend.engine import Engine
 

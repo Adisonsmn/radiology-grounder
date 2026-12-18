@@ -6,15 +6,27 @@ import {
   findingRows,
   formatMetric,
   FULL_METRIC_COLUMNS,
+  hasVerifierComparison,
   locationRows,
   MODEL_ROWS,
-  SIDE_GATING_NOTE,
+  modelRows,
   sideLimitation,
+  thresholdSummary,
+  verifierLimitation,
+  verifierTable,
   visibleTable,
 } from '@/lib/metrics'
 
 const nullMethod = { ap50: null, ap50_95: null, acc1: null, miou: null, abstain_acc: null, auroc: null }
 const nullSplit = { studies: null, sentences: null, boxes: null }
+const nullEffect = {
+  hallucinations: null,
+  other_patient_reject: null,
+  wrong_side_reject: null,
+  auroc: null,
+  f1: null,
+  positives_detected: null,
+}
 
 // Same shape as GET /api/model-info from MockEngine.
 const mockInfo: ModelInfo = {
@@ -22,7 +34,7 @@ const mockInfo: ModelInfo = {
   backbone: 'swin-t',
   updated: '2026-12-01',
   metrics: {
-    main: { ours: nullMethod, zero_shot: nullMethod, medrpg: nullMethod },
+    main: { ours: nullMethod, ours_verifier: nullMethod, zero_shot: nullMethod, medrpg: nullMethod },
     dataset: { train: nullSplit, val: nullSplit, test: nullSplit },
     per_finding_ap50: {},
     location: {
@@ -35,6 +47,7 @@ const mockInfo: ModelInfo = {
     zero_shot_note: null,
     dataset_total_boxes: null,
     source: null,
+    verifier: { e1: nullEffect, v2: nullEffect, source: null },
   },
   thresholds: { tau_p: null, tau_b: null, side_gating: false, verifier: null },
 }
@@ -86,6 +99,7 @@ describe('formatMetric', () => {
 describe('visibleTable', () => {
   const main = (ours: Partial<MethodMetrics>, zeroShot: Partial<MethodMetrics> = {}) => ({
     ours: { ...nullMethod, ...ours },
+    ours_verifier: nullMethod,
     zero_shot: { ...nullMethod, ...zeroShot },
     medrpg: nullMethod,
   })
@@ -170,8 +184,47 @@ describe('sideLimitation', () => {
   it('shows placeholders while the numbers are missing', () => {
     expect(sideLimitation(undefined, false)).toContain('N-Acc neg_side [nilai]; AUROC neg_side [nilai]')
   })
+})
 
-  it('has a note for the evaluation table', () => {
-    expect(SIDE_GATING_NOTE).toMatch(/^Skor Radiology Report Grounder sudah termasuk verifikasi sisi \(E1\)/)
+// E1 -> V2 numbers (test split) as the model engine sends them with the verifier loaded.
+const VERIFIER: Metrics['verifier'] = {
+  e1: { hallucinations: 396, other_patient_reject: 0.473, wrong_side_reject: 0.818, auroc: 0.854, f1: 0.436, positives_detected: 0.842 },
+  v2: { hallucinations: 255, other_patient_reject: 0.682, wrong_side_reject: 0.86, auroc: 0.893, f1: 0.462, positives_detected: 0.809 },
+  source: 'Split test PadChest-GR',
+}
+
+describe('V2 verifier', () => {
+  it('leads the evaluation table with V2 and keeps E1 as the comparison', () => {
+    const v2 = { ...mockInfo.metrics.main, ours: { ...nullMethod, ap50: 0.477, auroc: 0.854 }, ours_verifier: { ...nullMethod, ap50: 0.477, auroc: 0.893 } }
+    const rows = modelRows(v2)
+    expect(rows.find((r) => r.emphasis)?.key).toBe('ours_verifier')
+    expect(rows.map((r) => r.label)).toContain('Radiology Report Grounder, tanpa verifier (E1)')
+    // Without V2 numbers (verifier not loaded, mock): E1 alone, as before.
+    expect(modelRows(mockInfo.metrics.main)).toBe(MODEL_ROWS)
+    expect(modelRows(undefined).at(-1)?.key).toBe('ours_verifier') // loading: the default layout
+  })
+
+  it('turns the comparison into one row per measure', () => {
+    const table = verifierTable(VERIFIER)!
+    expect(table.hallucinations).toEqual({ e1: 396, v2: 255 })
+    expect(table.positives_detected).toEqual({ e1: 0.842, v2: 0.809 })
+    expect(hasVerifierComparison(VERIFIER)).toBe(true)
+    expect(hasVerifierComparison(mockInfo.metrics.verifier)).toBe(false)
+    expect(hasVerifierComparison(undefined)).toBe(true) // placeholders while loading
+  })
+
+  it('names the cost of the verifier in the limitation', () => {
+    expect(verifierLimitation(VERIFIER)).toContain('positif terdeteksi turun dari 0,842 ke 0,809')
+    expect(verifierLimitation(undefined)).toContain('dari [nilai] ke [nilai]')
+  })
+
+  it('reads the thresholds from model info', () => {
+    const t = { tau_p: 0.245, tau_b: 0.3, side_gating: true, verifier: { beta: 0.5, tau_p: 0.1776038201857547, tau_b: 0.25 } }
+    expect(thresholdSummary(t)).toBe(
+      'Ambang yang berjalan: tanpa verifier τp 0,245 dan τb 0,300; dengan verifier τp 0,178 dan τb 0,250 ' +
+        '(skor keberadaan dikalikan v^β).',
+    )
+    expect(thresholdSummary({ ...t, verifier: null })).toBe('Ambang yang berjalan: τp 0,245 dan τb 0,300.')
+    expect(thresholdSummary(undefined)).toContain('τp [nilai]')
   })
 })

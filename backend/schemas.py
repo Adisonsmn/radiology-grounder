@@ -34,7 +34,8 @@ class MethodMetrics(BaseModel):
 
 
 class MainMetrics(BaseModel):
-    ours: MethodMetrics = Field(default_factory=MethodMetrics)
+    ours: MethodMetrics = Field(default_factory=MethodMetrics)  # E1 (Grounding DINO + side gating)
+    ours_verifier: MethodMetrics = Field(default_factory=MethodMetrics)  # V2: E1 + BioViL verifier
     zero_shot: MethodMetrics = Field(default_factory=MethodMetrics)
     medrpg: MethodMetrics = Field(default_factory=MethodMetrics)
 
@@ -62,6 +63,25 @@ class LocationMetrics(BaseModel):
     neg_side_auroc: MetricValue = None  # presence-score AUROC, positives vs wrong-side negatives
 
 
+class VerifierEffect(BaseModel):
+    """Test-split rejection numbers for one decision (E1 or V2)."""
+
+    hallucinations: MetricValue = None  # other patients' sentences still "found" (count, lower is better)
+    other_patient_reject: MetricValue = None  # share of other patients' sentences answered "not found"
+    wrong_side_reject: MetricValue = None  # share of wrong-side sentences answered "not found"
+    auroc: MetricValue = None
+    f1: MetricValue = None
+    positives_detected: MetricValue = None  # share of positive sentences found
+
+
+class VerifierComparison(BaseModel):
+    """E1 vs V2 on the test split (V2 = E1 + BioViL verifier)."""
+
+    e1: VerifierEffect = Field(default_factory=VerifierEffect)
+    v2: VerifierEffect = Field(default_factory=VerifierEffect)
+    source: str | None = None
+
+
 class Metrics(BaseModel):
     main: MainMetrics = Field(default_factory=MainMetrics)
     dataset: DatasetMetrics = Field(default_factory=DatasetMetrics)
@@ -70,6 +90,7 @@ class Metrics(BaseModel):
     zero_shot_note: str | None = None  # caveat shown under the main table
     dataset_total_boxes: MetricValue = None  # all splits together (per-split box counts may be null)
     source: str | None = None  # which test set the numbers come from
+    verifier: VerifierComparison = Field(default_factory=VerifierComparison)
 
 
 class VerifierThresholds(BaseModel):

@@ -8,10 +8,12 @@ from backend.metrics_extra import (
     apply_metrics_extra,
     load_metrics_extra,
     side_gating_test_metrics,
+    verifier_test_metrics,
 )
 from backend.schemas import LocationMetrics, MethodMetrics, Metrics
 
-ALLOWED_KEYS = {"zero_shot", "zero_shot_note", "dataset", "dataset_total_boxes", "source", "side_gating"}
+ALLOWED_KEYS = {"zero_shot", "zero_shot_note", "dataset", "dataset_total_boxes", "source", "side_gating", "verifier"}
+V2_CONFIG = {"beta": 0.5, "tau_p": 0.1776038201857547, "tau_b": 0.25}
 # model_info.json test_metrics keys that Engine.info() reads.
 EXPORT_KEYS = {"AP50", "AP50:95", "Acc@1", "mIoU (set)", "N-Acc", "AUROC", "N-Acc neg_side", "AUROC neg_side"}
 E1_THRESHOLDS = {"tau_p": 0.245, "tau_b": 0.3, "nms_iou": 0.5, "topk": 50,
@@ -29,6 +31,13 @@ def test_file_holds_only_aggregate_numbers() -> None:
     assert set(gating) == {"config", "test_metrics"}
     assert set(gating["test_metrics"]) == EXPORT_KEYS
     assert all(isinstance(v, float) and 0 <= v <= 1 for v in gating["test_metrics"].values())
+    verifier = extra["verifier"]
+    assert set(verifier) == {"updated", "config", "test_metrics", "test_metrics_note", "comparison", "source"}
+    assert set(verifier["test_metrics"]) == EXPORT_KEYS - {"N-Acc neg_side", "AUROC neg_side"}
+    assert set(verifier["comparison"]) == {"e1", "v2"}
+    for row in verifier["comparison"].values():
+        assert isinstance(row["hallucinations"], int)
+        assert all(isinstance(v, float) and 0 <= v <= 1 for k, v in row.items() if k != "hallucinations")
 
 
 def test_merge_keeps_export_values_and_fills_the_rest() -> None:
@@ -79,3 +88,31 @@ def test_e1_metrics_only_when_the_configuration_matches() -> None:
     # Keys left out fall back to gate_side's defaults: margin 0.05 and mid 0.5 are the measured ones.
     assert _e1({**E1_THRESHOLDS, "gating": {"enabled": True, "mode": "soft", "alpha": 0.3}}) is not None
     assert side_gating_test_metrics({}, E1_THRESHOLDS, gating_config(E1_THRESHOLDS)) is None
+
+
+# --- V2 verifier test metrics --------------------------------------------------------------------------
+
+
+def test_v2_metrics_for_the_measured_configuration() -> None:
+    block = verifier_test_metrics(load_metrics_extra(), dict(V2_CONFIG), e1_matches=True)
+    assert block is not None
+    # AP50/AP50:95/Acc@1 use only boxes and box scores, which the verifier never changes: equal to E1.
+    e1 = _e1(E1_THRESHOLDS)
+    assert {k: block["test_metrics"][k] for k in ("AP50", "AP50:95", "Acc@1")} == {
+        k: e1[k] for k in ("AP50", "AP50:95", "Acc@1")
+    }
+    assert block["test_metrics"]["AUROC"] == 0.893
+    assert block["test_metrics"]["mIoU (set)"] is None and block["test_metrics"]["N-Acc"] is None  # not measured
+    assert block["comparison"]["e1"]["hallucinations"] == 396 and block["comparison"]["v2"]["hallucinations"] == 255
+    # The E1 column matches the E1 numbers shown elsewhere.
+    assert block["comparison"]["e1"]["auroc"] == e1["AUROC"]
+    assert block["comparison"]["e1"]["wrong_side_reject"] == e1["N-Acc neg_side"]
+
+
+def test_v2_metrics_only_when_the_configuration_matches() -> None:
+    extra = load_metrics_extra()
+    assert verifier_test_metrics(extra, None, e1_matches=True) is None  # verifier not loaded
+    assert verifier_test_metrics(extra, dict(V2_CONFIG), e1_matches=False) is None  # E1 differs
+    assert verifier_test_metrics(extra, {**V2_CONFIG, "beta": 1.0}, e1_matches=True) is None
+    assert verifier_test_metrics(extra, {**V2_CONFIG, "tau_p": 0.2}, e1_matches=True) is None
+    assert verifier_test_metrics({}, dict(V2_CONFIG), e1_matches=True) is None

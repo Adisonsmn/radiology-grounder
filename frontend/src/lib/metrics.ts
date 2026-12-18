@@ -3,7 +3,7 @@
  * (nested object, see `MetricsSchema` in api.ts). While model info is loading the full layout
  * shows placeholders; once it has arrived, rows/columns/cards whose values are all null are hidden.
  */
-import type { MethodMetrics, MetricValue, Metrics, SplitCounts } from '@/lib/api'
+import type { MethodMetrics, MetricValue, Metrics, SplitCounts, Thresholds, VerifierEffect } from '@/lib/api'
 
 export interface TableColumn<K extends string = string> {
   key: K
@@ -15,13 +15,33 @@ export interface TableRow<K extends string = string> {
   label: string
   /** Highlights the row (our model). */
   emphasis?: boolean
+  /** Overrides the table's number format for this row (e.g. a count in a table of scores). */
+  kind?: 'score' | 'count'
 }
+
+/** A null value in a table that has loaded (its row and column have other values). */
+export const NOT_MEASURED = 'belum diukur'
 
 export const MODEL_ROWS: TableRow<keyof Metrics['main']>[] = [
   { key: 'zero_shot', label: 'Grounding DINO zero-shot' },
   { key: 'medrpg', label: 'MedRPG (baseline)' },
   { key: 'ours', label: 'Radiology Report Grounder', emphasis: true },
 ]
+
+/** With the verifier: V2 is the main row (what /analyze shows by default), E1 the comparison. */
+const MODEL_ROWS_WITH_VERIFIER: TableRow<keyof Metrics['main']>[] = [
+  { key: 'zero_shot', label: 'Grounding DINO zero-shot' },
+  { key: 'medrpg', label: 'MedRPG (baseline)' },
+  { key: 'ours', label: 'Radiology Report Grounder, tanpa verifier (E1)' },
+  { key: 'ours_verifier', label: 'Radiology Report Grounder + verifier BioViL', emphasis: true },
+]
+
+const hasValue = (values: object | undefined) => !!values && Object.values(values).some((v) => v != null)
+
+/** Rows of the evaluation tables: with V2 numbers (and while loading) V2 leads, otherwise E1 alone. */
+export function modelRows(main: Metrics['main'] | undefined): TableRow<keyof Metrics['main']>[] {
+  return !main || hasValue(main.ours_verifier) ? MODEL_ROWS_WITH_VERIFIER : MODEL_ROWS
+}
 
 const METRIC_LABELS: Record<keyof MethodMetrics, string> = {
   ap50: 'AP50',
@@ -35,8 +55,8 @@ const METRIC_LABELS: Record<keyof MethodMetrics, string> = {
 const columns = (keys: (keyof MethodMetrics)[]): TableColumn<keyof MethodMetrics>[] =>
   keys.map((key) => ({ key, label: METRIC_LABELS[key] }))
 
-/** Summary table on the home page. */
-export const HOME_METRIC_COLUMNS = columns(['ap50', 'acc1', 'abstain_acc'])
+/** Summary table on the home page (all measured for V2; abstain accuracy is not). */
+export const HOME_METRIC_COLUMNS = columns(['ap50', 'acc1', 'auroc'])
 /** Full table on the about page. */
 export const FULL_METRIC_COLUMNS = columns(['ap50', 'ap50_95', 'acc1', 'miou', 'abstain_acc', 'auroc'])
 
@@ -66,6 +86,62 @@ export function visibleTable<R extends string, C extends string>(
   const visibleColumns = columns.filter((col) => rows.some((row) => has(row, col)))
   const visibleRows = rows.filter((row) => visibleColumns.some((col) => has(row, col)))
   return { rows: visibleRows, columns: visibleColumns }
+}
+
+/** E1 -> V2 comparison: one row per measure, one column per decision. */
+export const VERIFIER_ROWS: TableRow<keyof VerifierEffect>[] = [
+  { key: 'hallucinations', label: 'Halusinasi: kalimat pasien lain tetap ditemukan (jumlah)', kind: 'count' },
+  { key: 'other_patient_reject', label: 'Kalimat pasien lain ditolak' },
+  { key: 'wrong_side_reject', label: 'Sisi tertukar ditolak' },
+  { key: 'auroc', label: 'AUROC' },
+  { key: 'f1', label: 'F1' },
+  { key: 'positives_detected', label: 'Positif terdeteksi' },
+]
+
+export const VERIFIER_COLUMNS: TableColumn<'e1' | 'v2'>[] = [
+  { key: 'e1', label: 'Tanpa verifier (E1)' },
+  { key: 'v2', label: 'Dengan verifier BioViL' },
+]
+
+/** `metrics.verifier` turned into row -> column values for `MetricsTable`. */
+export function verifierTable(
+  verifier: Metrics['verifier'] | undefined,
+): Record<keyof VerifierEffect, Record<'e1' | 'v2', MetricValue>> | undefined {
+  if (!verifier) return undefined
+  const keys = VERIFIER_ROWS.map((row) => row.key)
+  return Object.fromEntries(keys.map((k) => [k, { e1: verifier.e1[k], v2: verifier.v2[k] }])) as Record<
+    keyof VerifierEffect,
+    Record<'e1' | 'v2', MetricValue>
+  >
+}
+
+/** The comparison is shown while loading and when at least one number was measured. */
+export function hasVerifierComparison(verifier: Metrics['verifier'] | undefined): boolean {
+  return !verifier || hasValue(verifier.e1) || hasValue(verifier.v2)
+}
+
+/** Verifier limitation with the positives it costs (placeholders until the numbers exist). */
+export function verifierLimitation(verifier: Metrics['verifier'] | undefined): string {
+  const before = formatMetric(verifier?.e1.positives_detected, '[nilai]', 'score')
+  const after = formatMetric(verifier?.v2.positives_detected, '[nilai]', 'score')
+  return (
+    'Verifier BioViL menilai kecocokan kalimat dengan gambar secara global, sehingga lemah untuk temuan kecil ' +
+    `(nodul, granuloma) dan kadang menolak temuan yang benar: positif terdeteksi turun dari ${before} ke ${after}.`
+  )
+}
+
+/**
+ * The running thresholds (from /api/model-info, never hard-coded): E1, and V2's own when the verifier
+ * loaded. Placeholders while loading.
+ */
+export function thresholdSummary(t: Thresholds | undefined): string {
+  const f = (v: number | null | undefined) => formatMetric(v, '[nilai]', 'score')
+  const e1 = `τp ${f(t?.tau_p)} dan τb ${f(t?.tau_b)}`
+  if (t && !t.verifier) return `Ambang yang berjalan: τp ${f(t.tau_p)} dan τb ${f(t.tau_b)}.`
+  return (
+    `Ambang yang berjalan: tanpa verifier ${e1}; dengan verifier τp ${f(t?.verifier?.tau_p)} dan ` +
+    `τb ${f(t?.verifier?.tau_b)} (skor keberadaan dikalikan v^β).`
+  )
 }
 
 export interface StatRow {
@@ -98,10 +174,6 @@ export function locationRows(location: Metrics['location'] | undefined): StatRow
   const rows = LOCATION_TESTS.map(({ key, label }) => ({ label, value: location?.[key] }))
   return location ? rows.filter((row) => row.value != null) : rows
 }
-
-/** Shown under the evaluation table when the running app uses E1 side gating. */
-export const SIDE_GATING_NOTE =
-  'Skor Radiology Report Grounder sudah termasuk verifikasi sisi (E1): setelah model, kotak yang berada di sisi gambar berlawanan dengan kata kiri/kanan di kalimat diturunkan skornya (α 0,3). Bobot model tidak diubah.'
 
 /** Left/right limitation with the wrong-side negative scores (placeholders until they exist). */
 export function sideLimitation(location: Metrics['location'] | undefined, sideGating: boolean): string {

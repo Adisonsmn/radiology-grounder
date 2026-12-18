@@ -2,14 +2,16 @@ import { SampleCredit } from '@/components/analyze/SampleCredit'
 import type { ImageInfo, SentenceResult } from '@/lib/api'
 import { boxColorVar, boxToPercent } from '@/lib/boxes'
 import { formatScore } from '@/lib/format'
+import { resultScore } from '@/lib/scores'
 import { TEASER_IMAGE_URL } from '@/lib/sample'
 import { cn } from '@/lib/utils'
+import { shownResult, verifierNote, verifierNoteText } from '@/lib/verifier'
 
 /*
  * Static example result on the openly licensed sample image (public/sample/cardiomegaly.png,
  * never a PadChest-GR image). IMAGE and RESULTS are copied verbatim from a real POST /api/ground
- * response of the deployed model for SAMPLE_REPORT on this image (2026-12-03). Do not edit the
- * numbers by hand: rerun the model and paste its response instead.
+ * response of the deployed model (E1 + verifier BioViL) for SAMPLE_REPORT on this image (2026-12-18).
+ * Do not edit the numbers by hand: rerun the model and paste its response instead.
  */
 
 const IMAGE: ImageInfo = { width: 818, height: 1024, preview_url: null }
@@ -19,38 +21,70 @@ const RESULTS: SentenceResult[] = [
     sentence: 'Tampak kardiomegali.',
     query_en: 'cardiomegaly',
     found: true,
-    presence_score: 0.6548947095870972,
-    boxes: [{ x1: 247.1, y1: 410.6, x2: 736.2, y2: 785.8, score: 0.6548947095870972 }],
+    presence_score: 0.6566582322120667,
+    boxes: [
+      {
+        x1: 247.0,
+        y1: 410.6,
+        x2: 736.2,
+        y2: 786.1,
+        score: 0.6566582322120667
+      }
+    ],
     side_check: null,
-    verifier: null,
+    verifier: {
+      v: 0.7273572683334351,
+      found: true,
+      presence_score: 0.5600325693975076,
+      boxes: [
+        {
+          x1: 247.0,
+          y1: 410.6,
+          x2: 736.2,
+          y2: 786.1,
+          score: 0.6566582322120667
+        }
+      ]
+    }
   },
   {
     sentence: 'Tidak tampak pneumotoraks.',
     query_en: 'no pneumothorax',
     found: false,
-    presence_score: 0.0017007222631946206,
+    presence_score: 0.0018102108733728528,
     boxes: [],
     side_check: null,
-    verifier: null,
+    verifier: {
+      v: 0.15981866419315338,
+      found: false,
+      presence_score: 0.0007236739129626699,
+      boxes: []
+    }
   },
   {
     sentence: 'Tidak tampak efusi pleura.',
     query_en: 'no pleural effusion',
     found: false,
-    presence_score: 0.13753245770931244,
+    presence_score: 0.13846178352832794,
     boxes: [],
     side_check: null,
-    verifier: null,
-  },
+    verifier: {
+      v: 0.08273066580295563,
+      found: false,
+      presence_score: 0.03982567828911788,
+      boxes: []
+    }
+  }
 ]
+
+/** What /analyze shows by default: the verifier's decision ("Verifikasi temuan" is on). */
+const SHOWN = RESULTS.map((r) => shownResult(r, true)!)
 
 /** Same wording as the sentence cards on /analyze. */
 function status(r: SentenceResult): string {
-  if (r.found && r.boxes.length > 0) {
-    const best = Math.max(...r.boxes.map((b) => b.score))
-    return `Ditemukan · skor box ${formatScore(best)}`
-  }
-  return `Tidak ditemukan · skor keberadaan ${formatScore(r.presence_score)}`
+  const { kind, value } = resultScore(r)
+  const areas = r.found && r.boxes.length > 1 ? ` · ${r.boxes.length} area` : ''
+  return `${r.found ? `Ditemukan${areas}` : 'Tidak ditemukan'} · skor ${kind} ${formatScore(value)}`
 }
 
 export function TeaserExample() {
@@ -67,7 +101,7 @@ export function TeaserExample() {
             className="block h-auto w-full rounded-md select-none"
             draggable={false}
           />
-          {RESULTS.flatMap((r, i) =>
+          {SHOWN.flatMap((r, i) =>
             r.found
               ? r.boxes.map((b, j) => (
                   <div key={`${i}-${j}`} aria-hidden="true" className="absolute" style={boxToPercent(b, IMAGE)}>
@@ -91,7 +125,7 @@ export function TeaserExample() {
       <div className="flex flex-[1_1_320px] flex-col gap-3.5 bg-surface-muted p-6 sm:p-7">
         <p className="text-[13px] font-semibold tracking-[0.6px] text-text-muted uppercase">Laporan radiologi</p>
         <ul className="flex flex-col gap-3.5">
-          {RESULTS.map((r, i) => (
+          {SHOWN.map((r, i) => (
             <li
               key={r.sentence}
               className={cn(
@@ -110,6 +144,10 @@ export function TeaserExample() {
               <div>
                 <p className="text-[15px] leading-normal text-text">{r.sentence}</p>
                 <p className={cn('mt-1 text-[13px]', r.found ? 'text-accent' : 'text-text-muted')}>{status(r)}</p>
+                {/* Same note as the cards: v of the original result (rejected = E1 found it, V2 did not). */}
+                <p className="mt-0.5 text-xs text-text-muted">
+                  {verifierNoteText(verifierNote(RESULTS[i], true)!)}
+                </p>
               </div>
             </li>
           ))}

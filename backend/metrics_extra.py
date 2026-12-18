@@ -50,3 +50,20 @@ def side_gating_test_metrics(extra: dict, thresholds: dict, gating: dict | None)
     if set(active) != set(measured) or not all(_same(active[k], measured[k]) for k in active):
         return None
     return dict(block["test_metrics"])
+
+
+def verifier_test_metrics(extra: dict, verifier_cfg: dict | None, e1_matches: bool) -> dict | None:
+    """The `verifier` block (V2 test metrics + E1/V2 comparison) when it describes the running setup.
+
+    V2 was measured on top of E1, so only when the E1 numbers apply (`e1_matches`), the verifier is
+    loaded and its beta, tau_p and tau_b equal `verifier.config`; otherwise None (E1 numbers only).
+    """
+    block = extra.get("verifier")
+    if not block or not verifier_cfg or not e1_matches:
+        return None
+    measured = block["config"]
+    if set(measured) != {"beta", "tau_p", "tau_b"}:
+        return None
+    if not all(_same(verifier_cfg.get(k), measured[k]) for k in measured):
+        return None
+    return block

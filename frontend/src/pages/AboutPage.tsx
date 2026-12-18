@@ -13,12 +13,17 @@ import {
   findingRows,
   formatMetric,
   FULL_METRIC_COLUMNS,
+  hasVerifierComparison,
   locationRows,
-  MODEL_ROWS,
-  SIDE_GATING_NOTE,
+  modelRows,
   sideLimitation,
+  thresholdSummary,
+  VERIFIER_COLUMNS,
+  VERIFIER_ROWS,
+  verifierLimitation,
+  verifierTable,
 } from '@/lib/metrics'
-import { modelInfoQuery } from '@/lib/queries'
+import { modelInfoQuery, practiceCasesQuery } from '@/lib/queries'
 
 const LIMITATIONS = [
   'Hanya untuk rontgen dada proyeksi PA/AP. Gambar CT, MRI, atau bagian tubuh lain tidak didukung.',
@@ -28,13 +33,26 @@ const LIMITATIONS = [
   'Kalimat deskripsi normal (misalnya "sudut kostofrenikus kanan kiri tajam") kadang tetap mendapat box dengan skor tipis di atas ambang, karena model dilatih pada kalimat temuan.',
 ]
 
+const WEAK_CATEGORIES = 'Kategori temuan yang masih lemah: skoliosis, penebalan pleura, dan vertebra.'
+const PRACTICE_LIMITATION =
+  'Coba sendiri: kunci jawaban radiolog hanya tersedia untuk kalimat bahasa Inggris asli dari kasus PadChest-GR yang tidak diedit. Kalimat lain hanya dibandingkan dengan model, yang bisa salah.'
+
 const headingSize = 'sm:text-[26px]'
 
 export function AboutPage() {
   const info = useQuery(modelInfoQuery).data
   const metrics = info?.metrics
   const sideGating = info?.thresholds.side_gating ?? false
-  const limitations = [...LIMITATIONS, sideLimitation(metrics?.location, sideGating)]
+  const verifierOn = info?.thresholds.verifier != null
+  const limitations = [
+    ...LIMITATIONS,
+    sideLimitation(metrics?.location, sideGating),
+    ...(verifierOn ? [verifierLimitation(metrics?.verifier)] : []),
+    WEAK_CATEGORIES,
+    PRACTICE_LIMITATION,
+  ]
+  // Number of "Coba sendiri" cases (none when the server has no case bank).
+  const practiceCases = useQuery(practiceCasesQuery).data?.cases.length ?? 0
   // Cards without any measured value are hidden (placeholders only while loading).
   const statCards = [
     {
@@ -70,7 +88,8 @@ export function AboutPage() {
         <PipelineSteps />
         <p className="mx-auto mt-[18px] max-w-[760px] text-center text-[15px] leading-[1.7] text-text-secondary">
           Ambang keberadaan memutuskan apakah temuan ada di gambar. Jika tidak lolos, model menjawab "tidak ditemukan"
-          alih-alih menebak sebuah area. Kedua ambang dikalibrasi pada data validasi dan dikunci sebelum pengujian.
+          alih-alih menebak sebuah area. Kedua ambang dikalibrasi pada data validasi dan dikunci sebelum pengujian.{' '}
+          {thresholdSummary(info?.thresholds)}
         </p>
       </Container>
 
@@ -81,7 +100,9 @@ export function AboutPage() {
         <p className="text-base leading-[1.75] text-text">
           Model dilatih pada <em>PadChest-GR</em>, dataset rontgen dada dengan kalimat temuan dan kotak lokasinya, yang
           diakses melalui permohonan resmi ke BIMCV. Data dibagi per pasien, sehingga gambar dari pasien yang sama tidak
-          muncul di train dan test sekaligus.
+          muncul di train dan test sekaligus. Verifier BioViL juga di-fine-tune pada split train PadChest-GR, dengan
+          ambang yang dipilih pada split validasi.
+          {practiceCases > 0 && ` Sebanyak ${practiceCases} gambar dari split test ditampilkan sebagai kasus latihan "Coba sendiri".`}
         </p>
         <div className="mt-[18px]">
           <MetricsTable
@@ -112,16 +133,34 @@ export function AboutPage() {
         <MetricsTable
           caption="Hasil evaluasi lengkap per model"
           rowHeader="Model"
-          rows={MODEL_ROWS}
+          rows={modelRows(metrics?.main)}
           columns={FULL_METRIC_COLUMNS}
           values={metrics?.main}
           minWidthClass="min-w-[720px]"
         />
-        {(metrics?.zero_shot_note || metrics?.source || sideGating) && (
+        {metrics?.source && (
           <div className="mt-2.5 flex flex-col gap-1 text-[13px] leading-relaxed text-text-muted">
-            {sideGating && <p>Catatan: {SIDE_GATING_NOTE}</p>}
-            {metrics?.zero_shot_note && <p>Catatan: {metrics.zero_shot_note}</p>}
-            {metrics?.source && <p>Sumber: {metrics.source}</p>}
+            <p>Sumber: {metrics.source}</p>
+          </div>
+        )}
+        {hasVerifierComparison(metrics?.verifier) && (
+          <div className="mt-10">
+            <h3 className="mb-2 text-center text-lg font-semibold text-text">Dampak verifier BioViL</h3>
+            <p className="mx-auto mb-[18px] max-w-[760px] text-center text-[15px] leading-[1.7] text-text-secondary">
+              Verifier tidak mengubah kotak maupun skor kotak, hanya keputusan ditemukan atau tidak. Halusinasi makin
+              kecil makin baik; nilai lain makin besar makin baik.
+            </p>
+            <MetricsTable
+              caption="Perbandingan tanpa dan dengan verifier BioViL"
+              rowHeader="Ukuran"
+              rows={VERIFIER_ROWS}
+              columns={VERIFIER_COLUMNS}
+              values={verifierTable(metrics?.verifier)}
+              minWidthClass="min-w-[560px]"
+            />
+            {metrics?.verifier.source && (
+              <p className="mt-2.5 text-[13px] leading-relaxed text-text-muted">Sumber: {metrics.verifier.source}</p>
+            )}
           </div>
         )}
         {statCards.length > 0 && (

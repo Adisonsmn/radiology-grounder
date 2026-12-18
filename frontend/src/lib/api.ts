@@ -33,9 +33,22 @@ export const SplitCountsSchema = z.object({
   boxes: MetricValueSchema,
 })
 
+/** Test-split rejection numbers of one decision (E1 or V2); `hallucinations` is a count. */
+export const VerifierEffectSchema = z.object({
+  hallucinations: MetricValueSchema,
+  other_patient_reject: MetricValueSchema,
+  wrong_side_reject: MetricValueSchema,
+  auroc: MetricValueSchema,
+  f1: MetricValueSchema,
+  positives_detected: MetricValueSchema,
+})
+
 export const MetricsSchema = z.object({
   main: z.object({
+    /** E1: Grounding DINO + side gating. */
     ours: MethodMetricsSchema,
+    /** V2: E1 + BioViL verifier (what /analyze shows by default). */
+    ours_verifier: MethodMetricsSchema,
     zero_shot: MethodMetricsSchema,
     medrpg: MethodMetricsSchema,
   }),
@@ -60,6 +73,12 @@ export const MetricsSchema = z.object({
   dataset_total_boxes: MetricValueSchema,
   /** Which test set the numbers come from. */
   source: z.string().nullable(),
+  /** E1 vs V2 on the test split (all null without the verifier). */
+  verifier: z.object({
+    e1: VerifierEffectSchema,
+    v2: VerifierEffectSchema,
+    source: z.string().nullable(),
+  }),
 })
 
 /** V2 BioViL verifier (verifier2_config.json): found = presence_score × v^beta ≥ tau_p. */
@@ -199,6 +218,7 @@ export type HealthResponse = z.infer<typeof HealthResponseSchema>
 export type MetricValue = z.infer<typeof MetricValueSchema>
 export type MethodMetrics = z.infer<typeof MethodMetricsSchema>
 export type SplitCounts = z.infer<typeof SplitCountsSchema>
+export type VerifierEffect = z.infer<typeof VerifierEffectSchema>
 export type Metrics = z.infer<typeof MetricsSchema>
 export type ModelInfo = z.infer<typeof ModelInfoSchema>
 export type Thresholds = z.infer<typeof ThresholdsSchema>
