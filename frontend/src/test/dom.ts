@@ -11,6 +11,8 @@ export interface FetchCall {
   init?: RequestInit
   /** Answer the request. With `honorAbort` (default) an aborted request has already rejected. */
   respond: (body: unknown, status?: number) => void
+  /** Answer with any response (e.g. an image). */
+  respondWith: (response: Response) => void
 }
 
 const HEALTH = { status: 'ok', mode: 'model', device: 'cuda', model_loaded: true }
@@ -51,7 +53,7 @@ export function setupDom({ honorAbort = true } = {}) {
           if (honorAbort) {
             init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
           }
-          calls.push({ url, init, respond: (body, status = 200) => resolve(json(body, status)) })
+          calls.push({ url, init, respond: (body, status = 200) => resolve(json(body, status)), respondWith: resolve })
         })
       }),
     )

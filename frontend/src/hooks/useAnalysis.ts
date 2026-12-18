@@ -11,6 +11,7 @@ import {
   type ImageInfo,
   type SentenceResult,
 } from '@/lib/api'
+import { fetchImage, imageFileName } from '@/lib/caseImages'
 import { exportAnnotatedPng } from '@/lib/exportPng'
 import { isDicomFile, validateImageFile } from '@/lib/imageFile'
 import { modelInfoQuery } from '@/lib/queries'
@@ -297,11 +298,10 @@ export function useAnalysis() {
   const loadExample = useCallback(
     async (url: string, name: string, report: string, kind: 'sample' | 'case') => {
       try {
-        const res = await fetch(url)
-        if (!res.ok) throw new Error(String(res.status))
-        const blob = await res.blob()
+        const blob = await fetchImage(url) // instant when CasePicker already prefetched it
         abortPending()
-        const file = new File([blob], name, { type: blob.type || 'image/png' })
+        const type = blob.type || 'image/png'
+        const file = new File([blob], imageFileName(name, type), { type })
         dispatch({ type: 'fileAccepted', file, sample: kind === 'sample', caseImage: kind === 'case' })
         dispatch({ type: 'reportChanged', text: report })
       } catch {
@@ -320,7 +320,8 @@ export function useAnalysis() {
   /** "Pakai contoh kasus": a case-bank image with its whole report, one sentence per line. */
   const loadCase = useCallback(
     (c: { case_id: string; image_url: string; report: string[] }) =>
-      loadExample(c.image_url, `${c.case_id}.png`, c.report.join('\n'), 'case'),
+      // No extension: the server sends JPEG (or PNG when smaller), the name follows the content type.
+      loadExample(c.image_url, c.case_id, c.report.join('\n'), 'case'),
     [loadExample],
   )
 

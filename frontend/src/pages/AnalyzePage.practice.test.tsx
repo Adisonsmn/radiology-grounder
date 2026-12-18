@@ -160,11 +160,16 @@ describe('AnalyzePage: Coba sendiri', { timeout: 30_000 }, () => {
     await act(async () => dom.callsTo('/api/practice/cases')[0].respond(CASES))
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Nomor contoh kasus' }), '1')
     await waitFor(() => expect(dom.callsTo('/api/practice/cases/case_01/image')).toHaveLength(1))
-    await act(async () => dom.callsTo('/api/practice/cases/case_01/image')[0].respond({}))
+    // The server sends case images as JPEG: the file is named after the content type.
+    await act(async () =>
+      dom.callsTo('/api/practice/cases/case_01/image')[0].respondWith(
+        new Response(new Blob(['jpeg'], { type: 'image/jpeg' }), { headers: { 'content-type': 'image/jpeg' } }),
+      ),
+    )
     await waitFor(() =>
       expect((screen.getByRole('textbox', { name: /Tempel laporan/ }) as HTMLTextAreaElement).value).toBe('Cardiomegaly.\nAortic elongation.'),
     )
-    expect(viewer.textContent).toContain('case_01.png')
+    expect(viewer.textContent).toContain('case_01.jpg')
     expect(viewer.textContent).toContain(PRACTICE_ATTRIBUTION)
   })
 

@@ -192,7 +192,9 @@ def build_app(
         case = service.bank.get(case_id)
         if case is None:
             raise HTTPException(404, MSG_NO_CASE)
-        return Response(service.bank.image_bytes(case), media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})
+        # Usually JPEG (smaller than the stored PNG); the bank only changes with a redeploy: cache for a day.
+        data, media_type = service.bank.display_image(case)
+        return Response(data, media_type=media_type, headers={"Cache-Control": "public, max-age=86400"})
 
     @app.post("/api/practice/check", response_model=PracticeCheckResponse, responses=error_responses)
     def practice_check(body: PracticeCheckRequest) -> PracticeCheckResponse:

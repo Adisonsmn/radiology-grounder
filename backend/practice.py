@@ -9,6 +9,7 @@ Numpy + PIL only, no FastAPI. Boxes are normalized xyxy (0..1 of the image width
 only here (the frontend shows the results); tests: backend/tests/test_practice.py.
 """
 
+import io
 import json
 import logging
 from dataclasses import dataclass, field
@@ -19,6 +20,11 @@ import numpy as np
 from backend.fingerprint import Fingerprint, best_match, fingerprint
 from backend.imaging import load_image
 from backend.sentence_key import normalize_sentence  # noqa: F401 (re-exported)
+
+# Case images go to the browser as JPEG when that is smaller than the stored PNG: ~3x for the real X-rays
+# (418 -> 146 KB on average), so they load faster far from the server (flat synthetic images stay PNG). A q90 re-save stays far inside the fingerprint
+# tolerance (largest own diff 0.08 vs 2.0; nearest other case 22.6), so the upload is still recognized.
+DISPLAY_JPEG_QUALITY = 90
 
 logger = logging.getLogger(__name__)
 
@@ -191,6 +197,13 @@ def parse_cases(raw: dict) -> list[Case]:
     return cases
 
 
+def _display(png: bytes, image) -> tuple[bytes, str]:
+    buf = io.BytesIO()
+    image.save(buf, format="JPEG", quality=DISPLAY_JPEG_QUALITY, optimize=True)
+    jpeg = buf.getvalue()
+    return (jpeg, "image/jpeg") if len(jpeg) < len(png) else (png, "image/png")
+
+
 class CaseBank:
     """Cases + their PNG images (`images`: image name -> PNG bytes, loaded once). The pixel fingerprints
     are computed here, once, through the same `load_image` as uploads."""
@@ -203,7 +216,9 @@ class CaseBank:
         self._by_id = {c.case_id: c for c in cases}
         self._images = images
         self._gt = {c.case_id: {normalize_sentence(f.text_en): f for f in c.findings} for c in cases}
-        self.fingerprints = {c.case_id: fingerprint(load_image(images[c.image], c.image)) for c in cases}
+        decoded = {c.case_id: load_image(images[c.image], c.image) for c in cases}
+        self.fingerprints = {k: fingerprint(img) for k, img in decoded.items()}
+        self._display = {c.case_id: _display(images[c.image], decoded[c.case_id]) for c in cases}
 
     @classmethod
     def from_dir(cls, path: str | Path) -> "CaseBank":
@@ -225,6 +240,10 @@ class CaseBank:
 
     def image_bytes(self, case: Case) -> bytes:
         return self._images[case.image]
+
+    def display_image(self, case: Case) -> tuple[bytes, str]:
+        """(bytes, media type) as sent to the browser: the smaller of JPEG and the stored PNG, encoded once."""
+        return self._display[case.case_id]
 
     def finding(self, case: Case, sentence: str) -> Finding | None:
         """The finding whose sentence equals `sentence` after normalization (no translation, no fuzzy match)."""

@@ -116,6 +116,10 @@ def _check_bank_fingerprints(bank: CaseBank) -> None:
         png = bank.image_bytes(c)
         assert bank.recognize(_resave(png, "PNG"), "x.png") == c.case_id
         assert bank.recognize(_resave(png, "JPEG", quality=95), "x.jpg") == c.case_id
+        # The file the browser gets (and uploads back) is still this case, never another one.
+        shown, media_type = bank.display_image(c)
+        assert len(shown) <= len(png)
+        assert bank.recognize(shown, f"{c.case_id}.{'jpg' if media_type == 'image/jpeg' else 'png'}") == c.case_id
 
 
 def test_mock_bank_fingerprints() -> None:
@@ -131,6 +135,7 @@ def test_real_bank_fingerprints_and_content() -> None:
     assert len({c.image_id for c in bank.cases}) == len(bank.cases)
     assert sum(f.model_e1_hit is False for c in bank.cases for f in c.findings) >= 4
     for c in bank.cases:
+        assert bank.display_image(c)[1] == "image/jpeg"  # real X-rays: the JPEG is the smaller file
         img = Image.open(BytesIO(bank.image_bytes(c)))
         assert img.mode == "L" and img.format == "PNG" and max(img.size) == 1024
         # The stored fingerprint (builder) equals the one the app computes through load_image.
@@ -239,6 +244,23 @@ def test_case_list_has_image_and_report_but_never_the_answer() -> None:
                               "report": ["Left pleural effusion.", "Cardiomegaly.", "No pneumothorax."]}]
     for leak in ("gt", "box", "0.75", "img1", "hit", "finding"):
         assert leak not in resp.text.replace("image_url", ""), leak
+
+
+def test_case_image_is_a_cached_jpeg_that_round_trips_through_ground() -> None:
+    client = TestClient(build_app(MockEngine(delay_s=0), static_dir=None, case_bank=mock_case_bank()))
+    for case in client.get("/api/practice/cases").json()["cases"]:
+        resp = client.get(case["image_url"])
+        assert resp.status_code == 200
+        media_type = resp.headers["content-type"]
+        assert media_type in ("image/jpeg", "image/png")
+        assert resp.headers["cache-control"] == "public, max-age=86400"
+        # What the browser does after "Pakai contoh kasus" + "Mulai latihan": upload the served file.
+        name = f"{case['case_id']}.{'jpg' if media_type == 'image/jpeg' else 'png'}"
+        ground = client.post("/api/ground", files={"image": (name, resp.content, media_type)},
+                             data={"sentences": json.dumps(case["report"])})
+        assert ground.status_code == 200
+        assert ground.json()["practice_case_id"] == case["case_id"]
+    assert client.get("/api/practice/cases/nope/image").status_code == 404
 
 
 def test_ground_recognizes_the_case_and_never_sends_gt_boxes() -> None:
