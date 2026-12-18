@@ -56,7 +56,7 @@ const columns = (keys: (keyof MethodMetrics)[]): TableColumn<keyof MethodMetrics
   keys.map((key) => ({ key, label: METRIC_LABELS[key] }))
 
 /** Summary table on the home page (all measured for V2; abstain accuracy is not). */
-export const HOME_METRIC_COLUMNS = columns(['ap50', 'acc1', 'auroc'])
+export const HOME_METRIC_COLUMNS = columns(['ap50', 'acc1', 'abstain_acc'])
 /** Full table on the about page. */
 export const FULL_METRIC_COLUMNS = columns(['ap50', 'ap50_95', 'acc1', 'miou', 'abstain_acc', 'auroc'])
 
@@ -88,15 +88,23 @@ export function visibleTable<R extends string, C extends string>(
   return { rows: visibleRows, columns: visibleColumns }
 }
 
-/** E1 -> V2 comparison: one row per measure, one column per decision. */
-export const VERIFIER_ROWS: TableRow<keyof VerifierEffect>[] = [
-  { key: 'hallucinations', label: 'Halusinasi: kalimat pasien lain tetap ditemukan (jumlah)', kind: 'count' },
-  { key: 'other_patient_reject', label: 'Kalimat pasien lain ditolak' },
-  { key: 'wrong_side_reject', label: 'Sisi tertukar ditolak' },
-  { key: 'auroc', label: 'AUROC' },
-  { key: 'f1', label: 'F1' },
-  { key: 'positives_detected', label: 'Positif terdeteksi' },
-]
+/**
+ * E1 -> V2 comparison: one row per measure, one column per decision. The first row names its total
+ * (`metrics.verifier.negatives`) once it is known.
+ */
+export function verifierRows(verifier: Metrics['verifier'] | undefined): TableRow<keyof VerifierEffect>[] {
+  const total = verifier?.negatives != null ? ` (dari ${formatMetric(verifier.negatives)})` : ''
+  return [
+    { key: 'hallucinations', label: `Kalimat negatif (semua jenis) tetap ditemukan${total}`, kind: 'count' },
+    { key: 'other_patient_found', label: 'Kalimat pasien lain tetap ditemukan (jumlah)', kind: 'count' },
+    { key: 'other_patient_reject', label: 'Kalimat pasien lain ditolak' },
+    { key: 'wrong_side_reject', label: 'Sisi tertukar ditolak' },
+    { key: 'auroc', label: 'AUROC' },
+    { key: 'auroc_other_patient', label: 'AUROC kalimat pasien lain' },
+    { key: 'f1', label: 'F1' },
+    { key: 'positives_detected', label: 'Positif terdeteksi' },
+  ]
+}
 
 export const VERIFIER_COLUMNS: TableColumn<'e1' | 'v2'>[] = [
   { key: 'e1', label: 'Tanpa verifier (E1)' },
@@ -108,7 +116,7 @@ export function verifierTable(
   verifier: Metrics['verifier'] | undefined,
 ): Record<keyof VerifierEffect, Record<'e1' | 'v2', MetricValue>> | undefined {
   if (!verifier) return undefined
-  const keys = VERIFIER_ROWS.map((row) => row.key)
+  const keys = verifierRows(verifier).map((row) => row.key)
   return Object.fromEntries(keys.map((k) => [k, { e1: verifier.e1[k], v2: verifier.v2[k] }])) as Record<
     keyof VerifierEffect,
     Record<'e1' | 'v2', MetricValue>

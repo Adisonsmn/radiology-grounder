@@ -19,7 +19,7 @@ import {
   sideLimitation,
   thresholdSummary,
   VERIFIER_COLUMNS,
-  VERIFIER_ROWS,
+  verifierRows,
   verifierLimitation,
   verifierTable,
 } from '@/lib/metrics'
@@ -147,13 +147,15 @@ export function AboutPage() {
           <div className="mt-10">
             <h3 className="mb-2 text-center text-lg font-semibold text-text">Dampak verifier BioViL</h3>
             <p className="mx-auto mb-[18px] max-w-[760px] text-center text-[15px] leading-[1.7] text-text-secondary">
-              Verifier tidak mengubah kotak maupun skor kotak, hanya keputusan ditemukan atau tidak. Halusinasi makin
-              kecil makin baik; nilai lain makin besar makin baik.
+              Verifier tidak mengubah kotak maupun skor kotak, hanya keputusan ditemukan atau tidak. Kalimat negatif
+              adalah kalimat yang temuannya tidak ada pada gambar, misalnya kalimat dari pasien lain atau dengan sisi
+              tertukar; bila tetap ditemukan, itu halusinasi. Jumlah makin kecil makin baik; nilai lain makin besar
+              makin baik.
             </p>
             <MetricsTable
               caption="Perbandingan tanpa dan dengan verifier BioViL"
               rowHeader="Ukuran"
-              rows={VERIFIER_ROWS}
+              rows={verifierRows(metrics?.verifier)}
               columns={VERIFIER_COLUMNS}
               values={verifierTable(metrics?.verifier)}
               minWidthClass="min-w-[560px]"

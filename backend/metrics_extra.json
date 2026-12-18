@@ -17,14 +17,17 @@
   "verifier": {
     "updated": "2026-12-18",
     "config": {"beta": 0.5, "tau_p": 0.1776038201857547, "tau_b": 0.25},
-    "test_metrics": {"AP50": 0.477, "AP50:95": 0.175, "Acc@1": 0.544, "mIoU (set)": null,
-                     "N-Acc": null, "AUROC": 0.893},
-    "test_metrics_note": "AP50, AP50:95 and Acc@1 only use the boxes and box scores (ap_curve, acc_at_k), which the verifier never changes: equal to E1. mIoU (set) and N-Acc depend on presence and thresholds: not measured for V2.",
+    "test_metrics": {"AP50": 0.477, "AP50:95": 0.175, "Acc@1": 0.544, "mIoU (set)": 0.441,
+                     "N-Acc": 0.830, "AUROC": 0.893},
+    "test_metrics_note": "AP50, AP50:95 and Acc@1 only use the boxes and box scores (ap_curve, acc_at_k), which the verifier never changes: equal to E1. mIoU (set) and N-Acc (share of negative sentences answered not found) from the full V2 evaluation (test_metrics_v2_full.json); N-Acc = 1 - hallucinations / negatives.",
     "comparison": {
-      "e1": {"hallucinations": 396, "other_patient_reject": 0.473, "wrong_side_reject": 0.818,
-             "auroc": 0.854, "f1": 0.436, "positives_detected": 0.842},
-      "v2": {"hallucinations": 255, "other_patient_reject": 0.682, "wrong_side_reject": 0.860,
-             "auroc": 0.893, "f1": 0.462, "positives_detected": 0.809}
+      "negatives": 1502,
+      "e1": {"hallucinations": 396, "other_patient_found": 326, "other_patient_reject": 0.473,
+             "wrong_side_reject": 0.818, "auroc": 0.854, "auroc_other_patient": 0.705, "f1": 0.436,
+             "positives_detected": 0.842},
+      "v2": {"hallucinations": 255, "other_patient_found": 197, "other_patient_reject": 0.682,
+             "wrong_side_reject": 0.860, "auroc": 0.893, "auroc_other_patient": 0.808, "f1": 0.462,
+             "positives_detected": 0.809}
     },
     "source": "Split test PadChest-GR (bootstrap 95% per gambar)."
   }

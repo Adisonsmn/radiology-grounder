@@ -280,7 +280,7 @@ def test_model_info_shows_v2_numbers_and_version_only_with_the_verifier(translat
     with_v2 = _engine(translator, pred, FakeVerifier(V)).info()
     assert with_v2.version.endswith(" + E1 + verifier BioViL") and with_v2.updated == "2026-12-18"
     assert with_v2.metrics.main.ours_verifier.auroc == 0.893
-    assert with_v2.metrics.main.ours_verifier.abstain_acc is None  # not measured for V2
+    assert with_v2.metrics.main.ours_verifier.abstain_acc == 0.83 and with_v2.metrics.verifier.negatives == 1502
     assert with_v2.metrics.verifier.v2.hallucinations == 255
     e1_only = _engine(translator, pred, None).info()
     assert e1_only.version.endswith(" + E1") and "verifier" not in e1_only.version

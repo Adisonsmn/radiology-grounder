@@ -66,10 +66,12 @@ class LocationMetrics(BaseModel):
 class VerifierEffect(BaseModel):
     """Test-split rejection numbers for one decision (E1 or V2)."""
 
-    hallucinations: MetricValue = None  # other patients' sentences still "found" (count, lower is better)
+    hallucinations: MetricValue = None  # negative sentences (all kinds) still "found" (count, lower is better)
+    other_patient_found: MetricValue = None  # of which other patients' sentences (count)
     other_patient_reject: MetricValue = None  # share of other patients' sentences answered "not found"
     wrong_side_reject: MetricValue = None  # share of wrong-side sentences answered "not found"
     auroc: MetricValue = None
+    auroc_other_patient: MetricValue = None  # presence AUROC, positives vs other patients' sentences
     f1: MetricValue = None
     positives_detected: MetricValue = None  # share of positive sentences found
 
@@ -79,6 +81,7 @@ class VerifierComparison(BaseModel):
 
     e1: VerifierEffect = Field(default_factory=VerifierEffect)
     v2: VerifierEffect = Field(default_factory=VerifierEffect)
+    negatives: int | None = None  # negative sentences in the test split (the hallucination count's total)
     source: str | None = None
 
 

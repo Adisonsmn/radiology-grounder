@@ -62,7 +62,16 @@ def test_model_info_metrics_are_nested_and_null_in_mock(client: TestClient) -> N
     method = {"ap50": None, "ap50_95": None, "acc1": None, "miou": None, "abstain_acc": None, "auroc": None}
     split = {"studies": None, "sentences": None, "boxes": None}
     effect = dict.fromkeys(
-        ("hallucinations", "other_patient_reject", "wrong_side_reject", "auroc", "f1", "positives_detected")
+        (
+            "hallucinations",
+            "other_patient_found",
+            "other_patient_reject",
+            "wrong_side_reject",
+            "auroc",
+            "auroc_other_patient",
+            "f1",
+            "positives_detected",
+        )
     )
     assert metrics == {
         "main": {"ours": method, "ours_verifier": method, "zero_shot": method, "medrpg": method},
@@ -78,7 +87,7 @@ def test_model_info_metrics_are_nested_and_null_in_mock(client: TestClient) -> N
         "zero_shot_note": None,
         "dataset_total_boxes": None,
         "source": None,
-        "verifier": {"e1": effect, "v2": effect, "source": None},
+        "verifier": {"e1": effect, "v2": effect, "negatives": None, "source": None},
     }
     assert resp.json()["thresholds"] == {"tau_p": None, "tau_b": None, "side_gating": False, "verifier": None}
 

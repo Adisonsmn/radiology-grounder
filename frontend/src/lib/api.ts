@@ -33,12 +33,17 @@ export const SplitCountsSchema = z.object({
   boxes: MetricValueSchema,
 })
 
-/** Test-split rejection numbers of one decision (E1 or V2); `hallucinations` is a count. */
+/**
+ * Test-split rejection numbers of one decision (E1 or V2). Counts: `hallucinations` = negative sentences
+ * (all kinds) still found, `other_patient_found` = those from other patients.
+ */
 export const VerifierEffectSchema = z.object({
   hallucinations: MetricValueSchema,
+  other_patient_found: MetricValueSchema,
   other_patient_reject: MetricValueSchema,
   wrong_side_reject: MetricValueSchema,
   auroc: MetricValueSchema,
+  auroc_other_patient: MetricValueSchema,
   f1: MetricValueSchema,
   positives_detected: MetricValueSchema,
 })
@@ -77,6 +82,8 @@ export const MetricsSchema = z.object({
   verifier: z.object({
     e1: VerifierEffectSchema,
     v2: VerifierEffectSchema,
+    /** Negative sentences in the test split (total of `hallucinations`). */
+    negatives: z.number().int().nullable(),
     source: z.string().nullable(),
   }),
 })

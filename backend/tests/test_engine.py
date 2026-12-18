@@ -216,7 +216,7 @@ def test_model_info_comes_from_export(client: TestClient, engine) -> None:
         # V2 measured with exactly this configuration: V2 row + E1/V2 comparison from metrics_extra.json.
         assert body["updated"] == "2026-12-18"
         v2 = body["metrics"]["main"]["ours_verifier"]
-        assert v2 == {"ap50": 0.477, "ap50_95": 0.175, "acc1": 0.544, "miou": None, "abstain_acc": None, "auroc": 0.893}
+        assert v2 == {"ap50": 0.477, "ap50_95": 0.175, "acc1": 0.544, "miou": 0.441, "abstain_acc": 0.83, "auroc": 0.893}
         assert body["metrics"]["verifier"]["v2"]["hallucinations"] == 255
         assert body["metrics"]["verifier"]["e1"]["hallucinations"] == 396
     ours = body["metrics"]["main"]["ours"]

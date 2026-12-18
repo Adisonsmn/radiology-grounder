@@ -73,15 +73,16 @@ Change both together.
   `dataset.{train,val,test}.{studies,sentences,boxes}`, `per_finding_ap50: {<label>: value}`,
   `location.{original_acc1,swapped_moved,zero_shot_swapped_moved,neg_side_nacc,neg_side_auroc}`.
   Plus `metrics.zero_shot_note` (str|null, not shown in the UI), `metrics.dataset_total_boxes`, `metrics.source` (str|null),
-  `metrics.verifier: {e1, v2: {hallucinations (count), other_patient_reject, wrong_side_reject, auroc, f1,
-  positives_detected}, source}` (E1 vs V2 table on /about).
+  `metrics.verifier: {e1, v2: {hallucinations (count: negative sentences of all kinds still found),
+  other_patient_found (count), other_patient_reject, wrong_side_reject, auroc, auroc_other_patient, f1,
+  positives_detected}, negatives (int, total behind hallucinations), source}` (E1 vs V2 table on /about).
   MockEngine returns all null (`{}` findings). Model mode fills `main.ours` and `location.neg_side_*` from
   `model_info.json` `test_metrics`, replaced by `metrics_extra.json` `side_gating.test_metrics` (E1 test numbers,
   same key names) only when gating is on and tau_p, tau_b and every `gate_side` parameter equal
   `side_gating.config` (`side_gating_test_metrics`). `main.ours_verifier` + `metrics.verifier` come from
   `metrics_extra.json` `verifier` only when those E1 numbers apply and the loaded verifier's beta/tau_p/tau_b equal
   `verifier.config` (`verifier_test_metrics`); V2 AP50/AP50:95/Acc@1 = E1's (they use only boxes and box scores),
-  mIoU/N-Acc not measured (null). version = `tag` + " + E1" (gating on) + " + verifier BioViL" (loaded), also in
+  V2 mIoU/N-Acc from the full V2 evaluation (N-Acc = 1 - hallucinations / negatives, checked by a test). version = `tag` + " + E1" (gating on) + " + verifier BioViL" (loaded), also in
   /api/ground `model.version`; backbone "Swin-T"; updated = `exported` date, or `verifier.updated` with the verifier;
   `main.zero_shot`, `dataset` and the three extra fields come from `backend/metrics_extra.json`
   (committed, aggregate numbers only, never patient data). medrpg, per_finding_ap50 and

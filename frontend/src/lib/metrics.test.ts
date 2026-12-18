@@ -13,6 +13,7 @@ import {
   sideLimitation,
   thresholdSummary,
   verifierLimitation,
+  verifierRows,
   verifierTable,
   visibleTable,
 } from '@/lib/metrics'
@@ -21,9 +22,11 @@ const nullMethod = { ap50: null, ap50_95: null, acc1: null, miou: null, abstain_
 const nullSplit = { studies: null, sentences: null, boxes: null }
 const nullEffect = {
   hallucinations: null,
+  other_patient_found: null,
   other_patient_reject: null,
   wrong_side_reject: null,
   auroc: null,
+  auroc_other_patient: null,
   f1: null,
   positives_detected: null,
 }
@@ -47,7 +50,7 @@ const mockInfo: ModelInfo = {
     zero_shot_note: null,
     dataset_total_boxes: null,
     source: null,
-    verifier: { e1: nullEffect, v2: nullEffect, source: null },
+    verifier: { e1: nullEffect, v2: nullEffect, negatives: null, source: null },
   },
   thresholds: { tau_p: null, tau_b: null, side_gating: false, verifier: null },
 }
@@ -188,8 +191,27 @@ describe('sideLimitation', () => {
 
 // E1 -> V2 numbers (test split) as the model engine sends them with the verifier loaded.
 const VERIFIER: Metrics['verifier'] = {
-  e1: { hallucinations: 396, other_patient_reject: 0.473, wrong_side_reject: 0.818, auroc: 0.854, f1: 0.436, positives_detected: 0.842 },
-  v2: { hallucinations: 255, other_patient_reject: 0.682, wrong_side_reject: 0.86, auroc: 0.893, f1: 0.462, positives_detected: 0.809 },
+  e1: {
+    hallucinations: 396,
+    other_patient_found: 326,
+    other_patient_reject: 0.473,
+    wrong_side_reject: 0.818,
+    auroc: 0.854,
+    auroc_other_patient: 0.705,
+    f1: 0.436,
+    positives_detected: 0.842,
+  },
+  v2: {
+    hallucinations: 255,
+    other_patient_found: 197,
+    other_patient_reject: 0.682,
+    wrong_side_reject: 0.86,
+    auroc: 0.893,
+    auroc_other_patient: 0.808,
+    f1: 0.462,
+    positives_detected: 0.809,
+  },
+  negatives: 1502,
   source: 'Split test PadChest-GR',
 }
 
@@ -207,6 +229,12 @@ describe('V2 verifier', () => {
   it('turns the comparison into one row per measure', () => {
     const table = verifierTable(VERIFIER)!
     expect(table.hallucinations).toEqual({ e1: 396, v2: 255 })
+    expect(table.other_patient_found).toEqual({ e1: 326, v2: 197 })
+    // The hallucination row names all negatives and their total; both count rows print as counts.
+    const rows = verifierRows(VERIFIER)
+    expect(rows[0].label).toBe('Kalimat negatif (semua jenis) tetap ditemukan (dari 1.502)')
+    expect(rows.filter((r) => r.kind === 'count').map((r) => r.key)).toEqual(['hallucinations', 'other_patient_found'])
+    expect(verifierRows(undefined)[0].label).toBe('Kalimat negatif (semua jenis) tetap ditemukan')
     expect(table.positives_detected).toEqual({ e1: 0.842, v2: 0.809 })
     expect(hasVerifierComparison(VERIFIER)).toBe(true)
     expect(hasVerifierComparison(mockInfo.metrics.verifier)).toBe(false)

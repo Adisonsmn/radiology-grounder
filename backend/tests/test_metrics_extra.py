@@ -10,7 +10,7 @@ from backend.metrics_extra import (
     side_gating_test_metrics,
     verifier_test_metrics,
 )
-from backend.schemas import LocationMetrics, MethodMetrics, Metrics
+from backend.schemas import LocationMetrics, MethodMetrics, Metrics, VerifierEffect
 
 ALLOWED_KEYS = {"zero_shot", "zero_shot_note", "dataset", "dataset_total_boxes", "source", "side_gating", "verifier"}
 V2_CONFIG = {"beta": 0.5, "tau_p": 0.1776038201857547, "tau_b": 0.25}
@@ -34,10 +34,15 @@ def test_file_holds_only_aggregate_numbers() -> None:
     verifier = extra["verifier"]
     assert set(verifier) == {"updated", "config", "test_metrics", "test_metrics_note", "comparison", "source"}
     assert set(verifier["test_metrics"]) == EXPORT_KEYS - {"N-Acc neg_side", "AUROC neg_side"}
-    assert set(verifier["comparison"]) == {"e1", "v2"}
-    for row in verifier["comparison"].values():
-        assert isinstance(row["hallucinations"], int)
-        assert all(isinstance(v, float) and 0 <= v <= 1 for k, v in row.items() if k != "hallucinations")
+    comparison = verifier["comparison"]
+    assert set(comparison) == {"negatives", "e1", "v2"} and isinstance(comparison["negatives"], int)
+    counts = {"hallucinations", "other_patient_found"}
+    for name in ("e1", "v2"):
+        row = comparison[name]
+        assert set(row) == set(VerifierEffect.model_fields)
+        assert all(isinstance(row[k], int) and 0 <= row[k] <= comparison["negatives"] for k in counts)
+        assert row["other_patient_found"] <= row["hallucinations"]
+        assert all(isinstance(v, float) and 0 <= v <= 1 for k, v in row.items() if k not in counts)
 
 
 def test_merge_keeps_export_values_and_fills_the_rest() -> None:
@@ -102,8 +107,12 @@ def test_v2_metrics_for_the_measured_configuration() -> None:
         k: e1[k] for k in ("AP50", "AP50:95", "Acc@1")
     }
     assert block["test_metrics"]["AUROC"] == 0.893
-    assert block["test_metrics"]["mIoU (set)"] is None and block["test_metrics"]["N-Acc"] is None  # not measured
-    assert block["comparison"]["e1"]["hallucinations"] == 396 and block["comparison"]["v2"]["hallucinations"] == 255
+    assert block["test_metrics"]["mIoU (set)"] == 0.441 and block["test_metrics"]["N-Acc"] == 0.830
+    comparison = block["comparison"]
+    assert comparison["e1"]["hallucinations"] == 396 and comparison["v2"]["hallucinations"] == 255
+    # N-Acc = share of negatives answered "not found" = 1 - hallucinations / negatives (E1 and V2).
+    assert round(1 - comparison["e1"]["hallucinations"] / comparison["negatives"], 3) == e1["N-Acc"]
+    assert round(1 - comparison["v2"]["hallucinations"] / comparison["negatives"], 3) == block["test_metrics"]["N-Acc"]
     # The E1 column matches the E1 numbers shown elsewhere.
     assert block["comparison"]["e1"]["auroc"] == e1["AUROC"]
     assert block["comparison"]["e1"]["wrong_side_reject"] == e1["N-Acc neg_side"]
