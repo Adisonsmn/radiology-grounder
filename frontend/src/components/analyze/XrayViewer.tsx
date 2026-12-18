@@ -13,6 +13,16 @@ import { formatResolution } from '@/lib/format'
 import { SideMarkers } from '@/components/analyze/SideMarkers'
 import { cn } from '@/lib/utils'
 
+export interface ViewerHint {
+  wide: string
+  narrow: string
+}
+
+const DEFAULT_HINT: ViewerHint = {
+  wide: 'Klik kalimat di panel kanan untuk menyorot areanya.',
+  narrow: 'Ketuk kalimat di bawah untuk menyorot areanya.',
+}
+
 interface XrayViewerProps {
   fileName: string | null
   imageSrc: string | null
@@ -48,6 +58,8 @@ interface XrayViewerProps {
   drawing?: { panMode: boolean; onTogglePan: () => void } | null
   /** Extra attribution in the status bar (case-bank image). */
   credit?: ReactNode
+  /** Hint in the status bar (wide = side panel, narrow = panel below); default: highlighting areas. */
+  hint?: ViewerHint
 }
 
 const controlClass =
@@ -298,10 +310,12 @@ export function XrayViewer(props: XrayViewerProps) {
       </TransformWrapper>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-viewer-border px-4 py-2.5 text-xs text-viewer-text-muted">
-        <span>
-          <span className="hidden lg:inline">Klik kalimat di panel kanan untuk menyorot areanya.</span>
-          <span className="lg:hidden">Ketuk kalimat di bawah untuk menyorot areanya.</span>
-        </span>
+        {imageSrc && (
+          <span>
+            <span className="hidden lg:inline">{(props.hint ?? DEFAULT_HINT).wide}</span>
+            <span className="lg:hidden">{(props.hint ?? DEFAULT_HINT).narrow}</span>
+          </span>
+        )}
         <span>Alat bantu edukasi dan riset, bukan alat diagnosis.</span>
         {props.isSample && imageSrc && <SampleCredit />}
         {imageSrc && props.credit}

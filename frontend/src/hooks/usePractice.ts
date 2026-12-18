@@ -65,7 +65,8 @@ export function usePractice(a: Analysis) {
     },
     onSuccess: (data, vars) => {
       if (vars.run !== runRef.current) return // answer for a run that is gone
-      update(vars.run, () => ({ result: data, view: 'practice', active: null, selectedBox: null }))
+      // Show one sentence at a time: the first checked one (boxes of several sentences would mix).
+      update(vars.run, () => ({ result: data, view: 'practice', active: data.items[0]?.index ?? null, selectedBox: null }))
     },
   })
   const error =
@@ -103,7 +104,13 @@ export function usePractice(a: Analysis) {
     selectedBox: s.selectedBox,
     limitHit: s.limitHit,
     result: s.result,
-    selectSentence: (index: number) => update(run, () => ({ active: index, selectedBox: null, limitHit: false })),
+    /** Before "Periksa": the sentence to draw. After: the sentence shown; the active one again = all. */
+    selectSentence: (index: number) =>
+      update(run, (cur) => ({
+        active: cur.result && cur.active === index ? null : index,
+        selectedBox: null,
+        limitHit: false,
+      })),
     setBoxes: (index: number, boxes: NormBox[]) => setDrawing(index, { boxes, skipped: false }),
     toggleSkip: (index: number) => {
       const skipped = !s.drawings[index]?.skipped

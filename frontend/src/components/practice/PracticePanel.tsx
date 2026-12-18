@@ -4,7 +4,14 @@ import { PracticeSentenceCard } from '@/components/practice/PracticeSentenceCard
 import { primaryButton, secondaryButton } from '@/components/practice/styles'
 import type { Analysis } from '@/hooks/useAnalysis'
 import type { Practice } from '@/hooks/usePractice'
-import { PRACTICE_ATTRIBUTION, PRACTICE_DISCLAIMER, practiceSummary, summaryText } from '@/lib/practice'
+import {
+  ANSWER_KEY_SCOPE,
+  NO_CASE_NOTE,
+  PRACTICE_ATTRIBUTION,
+  PRACTICE_DISCLAIMER,
+  practiceSummary,
+  summaryText,
+} from '@/lib/practice'
 import { VERIFIER_HELP, VERIFIER_LABEL } from '@/lib/verifier'
 
 /** Always on top while "Coba sendiri" is on. */
@@ -58,12 +65,16 @@ export function PracticePanel({ analysis: a, practice: p }: { analysis: Analysis
               </p>
             </div>
           )}
-          <p className="text-xs text-text-muted">Klik kalimat untuk melihat kotaknya saja di gambar.</p>
+          <p className="text-xs text-text-muted">
+            Gambar menampilkan kotak satu kalimat (bernomor). Klik kalimat lain untuk menggantinya, atau klik kalimat
+            yang aktif sekali lagi untuk menampilkan semua.
+          </p>
         </div>
       ) : (
         <p className="text-sm leading-relaxed text-text-secondary">
           Klik kalimat, lalu seret di gambar untuk menandai area (maksimal 4 kotak per kalimat). Tandai &lsquo;Tidak ada&rsquo;
-          bila menurut Anda tidak ada temuan. Hasil model disembunyikan sampai Anda menekan &ldquo;Periksa&rdquo;.
+          bila menurut Anda tidak ada temuan. Hasil model disembunyikan sampai Anda menekan &ldquo;Periksa&rdquo;.{' '}
+          {p.modelReady && a.practiceCaseId === null ? NO_CASE_NOTE : ANSWER_KEY_SCOPE}
         </p>
       )}
 

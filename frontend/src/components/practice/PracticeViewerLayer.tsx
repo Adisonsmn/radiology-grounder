@@ -7,7 +7,8 @@ import { normalizeBoxes } from '@/lib/practice'
 
 /**
  * Drawn into the viewer's image frame. Before "Periksa": the user's boxes in each sentence's color, the
- * active sentence editable. After: per checked sentence (the selected one, or all) your boxes (blue), the
+ * active sentence editable. After: per checked sentence (the first one by default, a clicked one, or all
+ * after clicking the active one again), labelled with its number: your boxes (blue), the
  * radiologist's (green, when there is an answer key) and the model's (orange dashed, the decision the
  * verifier checkbox selects). Never renders model output before "Periksa".
  */
@@ -48,11 +49,12 @@ export function PracticeViewerLayer({ practice: p, analysis: a }: { practice: Pr
         const r = a.rawResults[it.index]
         const decision = r && a.verify && r.verifier ? r.verifier : r
         const modelBoxes = decision?.found ? normalizeBoxes(decision.boxes, size.width, size.height) : []
+        const label = String(it.index + 1) // which sentence a box belongs to when all are shown
         return (
           <div key={it.index} data-practice-index={it.index}>
-            {p.visible.gt && it.gt_boxes && <PracticeBoxes kind="gt" boxes={it.gt_boxes} />}
-            {p.visible.model && <PracticeBoxes kind="model" boxes={modelBoxes} />}
-            {p.visible.user && <PracticeBoxes kind="user" boxes={p.drawings[it.index]?.boxes ?? []} />}
+            {p.visible.gt && it.gt_boxes && <PracticeBoxes kind="gt" boxes={it.gt_boxes} label={label} />}
+            {p.visible.model && <PracticeBoxes kind="model" boxes={modelBoxes} label={label} />}
+            {p.visible.user && <PracticeBoxes kind="user" boxes={p.drawings[it.index]?.boxes ?? []} label={label} />}
           </div>
         )
       })}

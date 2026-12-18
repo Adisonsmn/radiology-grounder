@@ -11,6 +11,13 @@ const KIND_CLASS: Record<BoxKind, string> = {
 
 const KIND_LABEL: Record<BoxKind, string> = { user: 'Anda', gt: 'Radiolog', model: 'Model' }
 
+/** Sentence-number label per kind: own color, own corner, so the three labels of a sentence never overlap. */
+const KIND_LABEL_CLASS: Record<BoxKind, string> = {
+  user: 'bg-practice-user -top-5 -left-0.5',
+  gt: 'bg-practice-gt -top-5 -right-0.5',
+  model: 'bg-practice-model -bottom-5 -left-0.5',
+}
+
 const pct = (v: number) => `${v * 100}%`
 
 interface PracticeBoxesProps {
@@ -18,7 +25,7 @@ interface PracticeBoxesProps {
   /** Revealed layer type, or a sentence color while drawing. */
   kind?: BoxKind
   color?: string
-  /** Number shown on each box (the sentence number while drawing). */
+  /** Number shown on each box: the sentence number (while drawing, and after "Periksa"). */
   label?: string
   dimmed?: boolean
 }
@@ -39,8 +46,12 @@ export function PracticeBoxes({ boxes, kind, color, label, dimmed }: PracticeBox
           >
             {label && (
               <span
-                className="absolute -top-5 -left-0.5 rounded px-1.5 text-[11px] leading-4 font-bold text-box-label-ink"
-                style={{ background: color }}
+                data-testid="box-label"
+                className={cn(
+                  'absolute rounded px-1.5 text-[11px] leading-4 font-bold text-box-label-ink',
+                  kind && !color ? KIND_LABEL_CLASS[kind] : '-top-5 -left-0.5',
+                )}
+                style={color ? { background: color } : undefined}
               >
                 {label}
               </span>

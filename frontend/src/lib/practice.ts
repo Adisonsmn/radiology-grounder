@@ -104,6 +104,22 @@ export const PRACTICE_DISCLAIMER = 'Demo riset untuk belajar, bukan untuk diagno
 /** Same text as backend/practice.py ATTRIBUTION. */
 export const PRACTICE_ATTRIBUTION = 'Kasus dan kotak radiolog dari dataset PadChest-GR (split test).'
 export const MODEL_MISSED_NOTE = 'Model meleset di kasus ini. AI bisa salah; kunci jawaban adalah kotak radiolog.'
+/** Hint line under the image while practicing (8): drawing, then reviewing. */
+export const PRACTICE_DRAW_HINT = {
+  wide: 'Klik kalimat di panel kanan, lalu seret di gambar untuk menggambar kotak.',
+  narrow: 'Ketuk kalimat di bawah, lalu seret di gambar untuk menggambar kotak.',
+}
+export const PRACTICE_REVIEW_HINT = {
+  wide: 'Klik kalimat di panel kanan untuk melihat kotaknya; klik lagi untuk semua kalimat.',
+  narrow: 'Ketuk kalimat di bawah untuk melihat kotaknya; ketuk lagi untuk semua kalimat.',
+}
+
+/** When the radiologist's answer key applies (9). */
+export const ANSWER_KEY_SCOPE =
+  'Kunci jawaban radiolog hanya ada untuk kalimat bahasa Inggris asli dari contoh kasus yang tidak diedit; kalimat lain dibandingkan dengan model.'
+export const NO_CASE_NOTE =
+  'Gambar ini bukan contoh kasus PadChest-GR, jadi semua kalimat dibandingkan dengan model, bukan dengan radiolog.'
+
 export const NOT_ANSWER_KEY = 'Model bisa salah, ini bukan kunci jawaban.'
 
 const iouFormat = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })

@@ -5,7 +5,15 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { GroundResponse, PracticeCheckResponse } from '@/lib/api'
-import { MODEL_MISSED_NOTE, NOT_ANSWER_KEY, PRACTICE_ATTRIBUTION, PRACTICE_DISCLAIMER } from '@/lib/practice'
+import {
+  ANSWER_KEY_SCOPE,
+  MODEL_MISSED_NOTE,
+  NOT_ANSWER_KEY,
+  PRACTICE_ATTRIBUTION,
+  PRACTICE_DISCLAIMER,
+  PRACTICE_DRAW_HINT,
+  PRACTICE_REVIEW_HINT,
+} from '@/lib/practice'
 import { VERIFIER_LABEL } from '@/lib/verifier'
 import { AnalyzePage } from '@/pages/AnalyzePage'
 import { groundResponse, pngFile, setupDom } from '@/test/dom'
@@ -97,6 +105,10 @@ describe('AnalyzePage: Coba sendiri', { timeout: 30_000 }, () => {
     expect((screen.getByRole('button', { name: 'Unduh PDF' }) as HTMLButtonElement).disabled).toBe(true)
     expect((screen.getByRole('button', { name: 'Periksa' }) as HTMLButtonElement).disabled).toBe(true) // nothing drawn
     expect(screen.getByTestId('practice-disclaimer').textContent).toContain(PRACTICE_ATTRIBUTION) // recognized case
+    // The attribution once (panel), the drawing hint under the image, and when the answer key applies.
+    expect(text.split(PRACTICE_ATTRIBUTION)).toHaveLength(2)
+    expect(viewer.textContent).toContain(PRACTICE_DRAW_HINT.wide)
+    expect(text).toContain(ANSWER_KEY_SCOPE)
   })
 
   it('draws per sentence, checks, then reveals the answer key, the model and the summary', async () => {
@@ -133,8 +145,16 @@ describe('AnalyzePage: Coba sendiri', { timeout: 30_000 }, () => {
     expect(within(r1).getByText(MODEL_MISSED_NOTE)).toBeTruthy()
     expect(within(r2).getByTestId('practice-vs-model').textContent).toBe("Anda menandai 'Tidak ada', model juga tidak menemukan.")
     expect(within(r2).getByText(NOT_ANSWER_KEY)).toBeTruthy()
+    // One sentence at a time, the first checked one by default; every box carries its sentence number.
     expect(viewer.querySelectorAll('[data-testid="gt-box"]')).toHaveLength(1)
     expect(viewer.querySelectorAll('[data-testid="user-box"]')).toHaveLength(1)
+    expect([...viewer.querySelectorAll('[data-testid="box-label"]')].map((l) => l.textContent)).toEqual(['1', '1'])
+    expect(viewer.textContent).toContain(PRACTICE_REVIEW_HINT.wide)
+    // Clicking the shown sentence again shows all checked sentences; another click picks one again.
+    await user.click(within(r1).getByRole('button', { name: /Kalimat 1/ }))
+    expect(viewer.querySelectorAll('[data-practice-index]')).toHaveLength(2)
+    await user.click(within(r1).getByRole('button', { name: /Kalimat 1/ }))
+    expect(viewer.querySelectorAll('[data-practice-index]')).toHaveLength(1)
 
     // E1 decision: the model found it.
     await user.click(screen.getByRole('checkbox', { name: VERIFIER_LABEL }))

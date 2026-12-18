@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea'
 import type { Analysis } from '@/hooks/useAnalysis'
 import type { Practice } from '@/hooks/usePractice'
 import { sentenceHint } from '@/lib/splitSentences'
+import { ANSWER_KEY_SCOPE } from '@/lib/practice'
 import { cn } from '@/lib/utils'
 import { VERIFIER_HELP, VERIFIER_LABEL } from '@/lib/verifier'
 
@@ -32,7 +33,9 @@ export function ReportPanel({ analysis: a, onReplaceImage, practice }: ReportPan
   return (
     <aside
       aria-labelledby="report-heading"
-      className="flex flex-col gap-4 border-t border-border bg-surface-muted p-6 lg:w-[400px] lg:flex-none lg:overflow-y-auto lg:border-t-0 lg:border-l"
+      // relative: absolutely positioned children (sr-only labels) stay inside the panel's scroll area
+      // instead of stretching the page in a short window.
+      className="relative flex flex-col gap-4 border-t border-border bg-surface-muted p-6 lg:w-[400px] lg:flex-none lg:overflow-y-auto lg:border-t-0 lg:border-l"
     >
       {a.error && <ErrorAlert error={a.error} onRetry={a.retry} />}
 
@@ -98,7 +101,7 @@ export function ReportPanel({ analysis: a, onReplaceImage, practice }: ReportPan
               {practice.enabled && (
                 <>
                   <p id="practice-toggle-help" className="text-[13px] text-text-muted">
-                    Hasil model disembunyikan. Langkah: (1) klik Mulai latihan, (2) klik salah satu kalimat di panel ini, (3) seret di gambar untuk menggambar kotak, (4) tekan Periksa.
+                    Hasil model disembunyikan. Langkah: (1) klik Mulai latihan, (2) klik salah satu kalimat di panel ini, (3) seret di gambar untuk menggambar kotak, (4) tekan Periksa. {ANSWER_KEY_SCOPE}
                   </p>
                   <PracticeDisclaimer showAttribution={a.isCaseImage} />
                 </>

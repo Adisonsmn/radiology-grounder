@@ -7,7 +7,7 @@ import { PracticeViewerLayer } from '@/components/practice/PracticeViewerLayer'
 import { useAnalysis } from '@/hooks/useAnalysis'
 import { usePractice } from '@/hooks/usePractice'
 import { IMAGE_ACCEPT } from '@/lib/imageFile'
-import { PRACTICE_ATTRIBUTION } from '@/lib/practice'
+import { PRACTICE_ATTRIBUTION, PRACTICE_DRAW_HINT, PRACTICE_REVIEW_HINT } from '@/lib/practice'
 import { healthQuery } from '@/lib/queries'
 
 export function AnalyzePage() {
@@ -15,6 +15,9 @@ export function AnalyzePage() {
   const practice = usePractice(analysis)
   // "Coba sendiri" before and after "Periksa": no model boxes, heatmap or exports in the viewer.
   const hideModel = practice.hiding || practice.reviewing
+  // PadChest-GR attribution once: the practice panel shows it while practicing, else the status bar.
+  const caseImage = analysis.isCaseImage || analysis.practiceCaseId !== null
+  const panelCredit = practice.enabled && (analysis.mode === 'results' ? hideModel : analysis.isCaseImage)
   // Ask early: starts a sleeping server while the user picks an image, and tells the loading hint
   // whether inference runs on GPU or CPU.
   useQuery(healthQuery)
@@ -63,7 +66,8 @@ export function AnalyzePage() {
         onReplaceFile={analysis.selectFile}
         practiceLayer={practice.active ? <PracticeViewerLayer practice={practice} analysis={analysis} /> : null}
         drawing={practice.canDraw && practice.activeIndex !== null ? { panMode: practice.panMode, onTogglePan: practice.togglePan } : null}
-        credit={analysis.isCaseImage || analysis.practiceCaseId ? <span>{PRACTICE_ATTRIBUTION}</span> : null}
+        credit={caseImage && !panelCredit ? <span>{PRACTICE_ATTRIBUTION}</span> : null}
+        hint={practice.hiding ? PRACTICE_DRAW_HINT : practice.reviewing ? PRACTICE_REVIEW_HINT : undefined}
         emptyState={
           <Dropzone
             onFile={analysis.selectFile}
