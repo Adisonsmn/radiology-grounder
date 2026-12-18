@@ -62,12 +62,21 @@ export const MetricsSchema = z.object({
   source: z.string().nullable(),
 })
 
+/** V2 BioViL verifier (verifier2_config.json): found = presence_score × v^beta ≥ tau_p. */
+export const VerifierThresholdsSchema = z.object({
+  beta: z.number(),
+  tau_p: z.number(),
+  tau_b: z.number(),
+})
+
 /** Decision thresholds (model thresholds.json); null in mock mode. Shown in the PDF header. */
 export const ThresholdsSchema = z.object({
   tau_p: z.number().nullable(),
   tau_b: z.number().nullable(),
   /** E1 side gating is on: model scores include the left/right check (mock: false). */
   side_gating: z.boolean(),
+  /** V2 verifier thresholds; null when the verifier is not loaded (and in mock mode). */
+  verifier: VerifierThresholdsSchema.nullable(),
 })
 
 export const ModelInfoSchema = z.object({
@@ -98,6 +107,16 @@ export const BoxSchema = z.object({
   score: z.number().min(0).max(1),
 })
 
+/** The V2 decision for one sentence: same boxes and box scores as E1, selected with V2's tau_b. */
+export const VerifierResultSchema = z.object({
+  /** BioViL image-sentence match, 0..1. */
+  v: z.number().min(0).max(1),
+  found: z.boolean(),
+  /** E1 presence × v^beta. */
+  presence_score: z.number().min(0).max(1),
+  boxes: z.array(BoxSchema),
+})
+
 export const SentenceResultSchema = z.object({
   sentence: z.string(),
   query_en: z.string(),
@@ -109,6 +128,8 @@ export const SentenceResultSchema = z.object({
    * side were down-weighted). null when gating is off or the sentence names no single side.
    */
   side_check: z.enum(['left', 'right']).nullable(),
+  /** V2 verifier decision (the fields above are E1's). null when the verifier is not loaded. */
+  verifier: VerifierResultSchema.nullable(),
 })
 
 export const GroundResponseSchema = z.object({
@@ -130,6 +151,8 @@ export type SplitCounts = z.infer<typeof SplitCountsSchema>
 export type Metrics = z.infer<typeof MetricsSchema>
 export type ModelInfo = z.infer<typeof ModelInfoSchema>
 export type Thresholds = z.infer<typeof ThresholdsSchema>
+export type VerifierThresholds = z.infer<typeof VerifierThresholdsSchema>
+export type VerifierResult = z.infer<typeof VerifierResultSchema>
 export type ModelRef = z.infer<typeof ModelRefSchema>
 export type ImageInfo = z.infer<typeof ImageInfoSchema>
 export type Box = z.infer<typeof BoxSchema>

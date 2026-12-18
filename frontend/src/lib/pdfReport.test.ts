@@ -9,6 +9,7 @@ const found = (score: number, boxes = 1): SentenceResult => ({
   presence_score: 0.6548947,
   boxes: Array.from({ length: boxes }, (_, i) => ({ x1: 1, y1: 1, x2: 5, y2: 5, score: score - i * 0.1 })),
   side_check: null,
+  verifier: null,
 })
 const notFound = (presence: number): SentenceResult => ({
   sentence: 'y',
@@ -17,6 +18,7 @@ const notFound = (presence: number): SentenceResult => ({
   presence_score: presence,
   boxes: [],
   side_check: null,
+  verifier: null,
 })
 
 describe('buildReportRows', () => {
@@ -72,7 +74,7 @@ describe('header and footer text', () => {
     backbone: 'Swin-T',
     updated: '2026-12-02',
     metrics: {} as ModelInfo['metrics'],
-    thresholds: { tau_p: 0.2436424, tau_b: 0.3, side_gating: false },
+    thresholds: { tau_p: 0.2436424, tau_b: 0.3, side_gating: false, verifier: null },
   }
   const date = new Date(Date.UTC(2026, 11, 3, 17, 31))
 
@@ -87,7 +89,7 @@ describe('header and footer text', () => {
 
   it('says when model info or thresholds are not available (mock mode)', () => {
     expect(headerLines(undefined, date)[1]).toBe('Model: tidak tersedia')
-    expect(headerLines({ ...info, thresholds: { tau_p: null, tau_b: null, side_gating: false } }, date)[2]).toBe('Ambang: tidak tersedia')
+    expect(headerLines({ ...info, thresholds: { tau_p: null, tau_b: null, side_gating: false, verifier: null } }, date)[2]).toBe('Ambang: tidak tersedia')
   })
 
   it('labels pages and credits the sample image with clickable links', () => {
@@ -98,5 +100,46 @@ describe('header and footer text', () => {
       'https://creativecommons.org/licenses/by-sa/3.0/',
       'https://commons.wikimedia.org/wiki/File:Cardiomegalia.JPG',
     ])
+  })
+})
+
+describe('BioViL verification in the report', () => {
+  const info: ModelInfo = {
+    version: 'ft_tiny',
+    backbone: 'Swin-T',
+    updated: '2026-12-02',
+    metrics: {} as ModelInfo['metrics'],
+    thresholds: { tau_p: 0.245, tau_b: 0.3, side_gating: true, verifier: { beta: 0.5, tau_p: 0.1776038, tau_b: 0.25 } },
+  }
+  const date = new Date(Date.UTC(2026, 11, 3, 17, 31))
+  const rejected: SentenceResult = {
+    ...found(0.58),
+    verifier: { v: 0.006, found: false, presence_score: 0.045, boxes: [] },
+  }
+  const kept: SentenceResult = {
+    ...found(0.58),
+    verifier: { v: 0.925, found: true, presence_score: 0.574, boxes: found(0.58).boxes },
+  }
+
+  it('header names the mode and the thresholds behind the shown decisions', () => {
+    const on = headerLines(info, date, 'Asia/Jakarta', { available: true, enabled: true })
+    expect(on[2]).toBe('Verifikasi BioViL: aktif (skor keberadaan dikali v^β)')
+    expect(on[3]).toBe(
+      'Ambang: τp = 0,178 (ditemukan bila skor keberadaan ≥ τp) · τb = 0,250 (box ditampilkan bila skor box ≥ τb) · β = 0,50',
+    )
+    const off = headerLines(info, date, 'Asia/Jakarta', { available: true, enabled: false })
+    expect(off[2]).toBe('Verifikasi BioViL: nonaktif')
+    expect(off[3]).toMatch(/^Ambang: τp = 0,245 .* τb = 0,300 .*≥ τb\)$/)
+    // No verifier on the server: the header is exactly as before.
+    expect(headerLines(info, date, 'Asia/Jakarta')).toHaveLength(3)
+  })
+
+  it('rows follow the checkbox and note v and the rejection', () => {
+    const on = buildReportRows(['a', 'b'], [rejected, kept], 2, true)
+    expect(on[0]).toMatchObject({ status: 'Tidak ditemukan', found: false, boxCount: '0', score: '0,045' })
+    expect(on[0].verifierNote).toBe('kecocokan v = 0,006 · ditolak verifier')
+    expect(on[1]).toMatchObject({ status: 'Ditemukan', verifierNote: 'kecocokan v = 0,925' })
+    const off = buildReportRows(['a', 'b'], [rejected, kept], 2, false)
+    expect(off[0]).toMatchObject({ status: 'Ditemukan', found: true, verifierNote: '' })
   })
 })

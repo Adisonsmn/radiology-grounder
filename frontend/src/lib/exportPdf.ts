@@ -8,6 +8,7 @@ import type { ModelInfo, SentenceResult } from '@/lib/api'
 import { downloadBlob, renderAnnotatedCanvas } from '@/lib/exportPng'
 import { buildReportPdf, type PdfFonts, type PdfImage } from '@/lib/pdfDocument'
 import { buildReportRows, headerLines, pdfFileName } from '@/lib/pdfReport'
+import { hasVerifier, shownResults } from '@/lib/verifier'
 
 export interface PdfExportInput {
   /** Object URL / DICOM preview data URL; null when the browser has no viewable image. */
@@ -15,7 +16,10 @@ export interface PdfExportInput {
   width: number
   height: number
   sentences: string[]
+  /** The server's results (both decisions); `verify` picks the one shown, as in the UI. */
   results: (SentenceResult | undefined)[]
+  /** "Verifikasi temuan (BioViL)" checkbox. */
+  verify: boolean
   /** Sentences of the analyzed report; later cards are "Cari frasa lain" phrases. */
   reportCount: number
   heatmap: boolean
@@ -53,7 +57,7 @@ async function annotatedImage(input: PdfExportInput): Promise<PdfImage | null> {
     imageSrc: input.imageSrc,
     width: input.width,
     height: input.height,
-    results: input.results,
+    results: shownResults(input.results, input.verify),
     heatmap: input.heatmap,
   })
   return { dataUrl: canvas.toDataURL('image/jpeg', 0.92), format: 'JPEG', width: input.width, height: input.height }
@@ -63,10 +67,13 @@ export async function exportPdfReport(input: PdfExportInput, now = new Date()): 
   const [fonts, image] = await Promise.all([loadFonts(), annotatedImage(input)])
   const doc = buildReportPdf({
     fonts,
-    headerLines: headerLines(input.modelInfo, now),
+    headerLines: headerLines(input.modelInfo, now, undefined, {
+      available: hasVerifier(input.results),
+      enabled: input.verify,
+    }),
     image,
     heatmap: input.heatmap,
-    rows: buildReportRows(input.sentences, input.results, input.reportCount),
+    rows: buildReportRows(input.sentences, input.results, input.reportCount, input.verify),
     isSample: input.isSample,
   })
   downloadBlob(doc.output('blob'), pdfFileName(now))

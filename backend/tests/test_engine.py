@@ -178,10 +178,12 @@ def client(engine):
 
 def _assert_boxes_inside(body: GroundResponse) -> None:
     for r in body.results:
-        assert r.found or r.boxes == []
-        for b in r.boxes:
-            assert 0 <= b.x1 <= b.x2 <= body.image.width and 0 <= b.y1 <= b.y2 <= body.image.height
-            assert 0 <= b.score <= 1
+        decisions = [r] + ([r.verifier] if r.verifier is not None else [])  # E1, and V2 when loaded
+        for d in decisions:
+            assert d.found or d.boxes == []
+            for b in d.boxes:
+                assert 0 <= b.x1 <= b.x2 <= body.image.width and 0 <= b.y1 <= b.y2 <= body.image.height
+                assert 0 <= b.score <= 1
 
 
 @needs_model
@@ -200,7 +202,7 @@ def test_health_reports_loaded_model(client: TestClient, engine) -> None:
 
 
 @needs_model
-def test_model_info_comes_from_export(client: TestClient) -> None:
+def test_model_info_comes_from_export(client: TestClient, engine) -> None:
     info = json.loads((MODEL_DIR / "model_info.json").read_text(encoding="utf-8"))["test_metrics"]
     thr = json.loads((MODEL_DIR / "thresholds.json").read_text(encoding="utf-8"))
     # With E1 gating (as measured), the E1 test numbers from metrics_extra.json replace the export's.
@@ -225,13 +227,18 @@ def test_model_info_comes_from_export(client: TestClient) -> None:
     assert metrics["per_finding_ap50"] == {}
     assert metrics["location"]["original_acc1"] is None and metrics["location"]["swapped_moved"] is None
     # Decision thresholds straight from the export (shown in the PDF header).
+    # V2 verifier thresholds from verifier2_config.json, only when the verifier loaded.
+    v2 = None
+    if engine.verifier is not None:
+        cfg = json.loads((engine.verifier_dir / "verifier2_config.json").read_text(encoding="utf-8"))
+        v2 = {k: cfg[k] for k in ("beta", "tau_p", "tau_b")}
     assert body["thresholds"] == {
-        "tau_p": thr["tau_p"], "tau_b": thr["tau_b"], "side_gating": gating_config(thr) is not None,
+        "tau_p": thr["tau_p"], "tau_b": thr["tau_b"], "side_gating": gating_config(thr) is not None, "verifier": v2,
     }
 
 
 @needs_model
-def test_ground_png_with_model(client: TestClient) -> None:
+def test_ground_png_with_model(client: TestClient, engine) -> None:
     resp = client.post(
         "/api/ground",
         files={"image": ("cxr.png", _png_bytes(640, 512), "image/png")},
@@ -244,6 +251,8 @@ def test_ground_png_with_model(client: TestClient) -> None:
     assert body.results[0].query_en == "mild cardiomegaly"
     assert body.latency_ms > 0
     assert body.model.version == "ft_tiny"
+    if engine.verifier is not None:
+        assert 0 <= body.results[0].verifier.v <= 1
     _assert_boxes_inside(body)
 
 

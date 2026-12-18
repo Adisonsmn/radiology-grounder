@@ -13,6 +13,8 @@ export interface AnnotatedImageOptions {
 
 interface ExportOptions extends AnnotatedImageOptions {
   fileName: string
+  /** One line in a band under the image (which decision it shows), or null for no band. */
+  caption: string | null
 }
 
 function cssToken(name: string, fallback: string): string {
@@ -112,9 +114,29 @@ export function downloadBlob(blob: Blob, fileName: string) {
   }
 }
 
-/** PNG at the original resolution with boxes, labels and (optional) heatmap. */
-export async function exportAnnotatedPng({ fileName, ...options }: ExportOptions) {
-  const canvas = await renderAnnotatedCanvas(options)
+/** A copy of `image` with a dark band below it holding one line of text. */
+function withCaption(image: HTMLCanvasElement, caption: string): HTMLCanvasElement {
+  const fontSize = Math.max(12, Math.round(Math.min(image.width, image.height) / 60))
+  const bandH = Math.round(fontSize * 2.2)
+  const canvas = document.createElement('canvas')
+  canvas.width = image.width
+  canvas.height = image.height + bandH
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Canvas 2D context is not available')
+  ctx.drawImage(image, 0, 0)
+  ctx.fillStyle = cssToken('--viewer-bg', '#111417')
+  ctx.fillRect(0, image.height, canvas.width, bandH)
+  ctx.fillStyle = cssToken('--viewer-text', '#e6e8eb')
+  ctx.font = `400 ${fontSize}px "Noto Sans", sans-serif`
+  ctx.textBaseline = 'middle'
+  ctx.fillText(caption, Math.round(fontSize * 0.8), image.height + bandH / 2, canvas.width - fontSize * 1.6)
+  return canvas
+}
+
+/** PNG at the original resolution with boxes, labels, (optional) heatmap and (optional) caption band. */
+export async function exportAnnotatedPng({ fileName, caption, ...options }: ExportOptions) {
+  const annotated = await renderAnnotatedCanvas(options)
+  const canvas = caption ? withCaption(annotated, caption) : annotated
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
   if (!blob) throw new Error('PNG encoding failed')
   downloadBlob(blob, `${fileName.replace(/\.[^.]+$/, '')}-grounding.png`)

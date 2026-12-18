@@ -5,7 +5,7 @@ import time
 
 from backend.grounding import checked_side
 from backend.imaging import load_image
-from backend.schemas import Box, GroundingOutput, ImageInfo, Metrics, ModelInfo, SentenceResult
+from backend.schemas import Box, GroundingOutput, ImageInfo, Metrics, ModelInfo, SentenceResult, VerifierResult
 
 # Fixed relative boxes (x1, y1, x2, y2 as fractions of width/height), cycled per sentence.
 _RELATIVE_BOXES: list[tuple[float, float, float, float]] = [
@@ -45,6 +45,18 @@ _NEGATION_PREFIX = "tidak tampak"
 # The mock reports side_check as if E1 side gating were enabled, so the UI note can be developed
 # without the model. Its boxes are fixed and never gated.
 _MOCK_GATING: dict = {"mode": "soft"}
+
+# Likewise a V2 verifier decision for every sentence (fake v; decision rule as in the model engine).
+# The 4th sentence of every 5 is "rejected by the verifier" so that UI state can be developed too.
+_MOCK_VERIFIER = {"beta": 0.5, "tau_p": 0.178, "tau_b": 0.25}
+_MOCK_REJECTED_INDEX = 3
+
+
+def _mock_verifier(i: int, negated: bool, presence: float, boxes: list[Box]) -> VerifierResult:
+    v = 0.05 if negated else 0.01 if i % len(_RELATIVE_BOXES) == _MOCK_REJECTED_INDEX else 0.88
+    presence_v = round(presence * v ** _MOCK_VERIFIER["beta"], 3)
+    found = presence_v >= _MOCK_VERIFIER["tau_p"]
+    return VerifierResult(v=v, found=found, presence_score=presence_v, boxes=boxes if found else [])
 
 
 def _is_negated(sentence: str) -> bool:
@@ -96,6 +108,7 @@ class MockEngine:
                         presence_score=0.08,
                         boxes=[],
                         side_check=checked_side(_translate(sentence), _MOCK_GATING),
+                        verifier=_mock_verifier(i, True, 0.08, []),
                     )
                 )
                 continue
@@ -107,14 +120,16 @@ class MockEngine:
                 y2=round(ry2 * height),
                 score=round(max(0.74 - 0.04 * i, 0.4), 2),
             )
+            presence = round(max(0.87 - 0.05 * i, 0.5), 2)
             results.append(
                 SentenceResult(
                     sentence=sentence,
                     query_en=_translate(sentence),
                     found=True,
-                    presence_score=round(max(0.87 - 0.05 * i, 0.5), 2),
+                    presence_score=presence,
                     boxes=[box],
                     side_check=checked_side(_translate(sentence), _MOCK_GATING),
+                    verifier=_mock_verifier(i, False, presence, [box]),
                 )
             )
         return GroundingOutput(image=ImageInfo(width=width, height=height), results=results)

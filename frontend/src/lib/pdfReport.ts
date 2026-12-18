@@ -4,9 +4,10 @@
  * Never put the original file name or any image metadata in here.
  */
 import type { ModelInfo, SentenceResult } from '@/lib/api'
-import { formatScore3 } from '@/lib/format'
+import { formatScore, formatScore3 } from '@/lib/format'
 import { SAMPLE_CREDIT } from '@/lib/sample'
 import { resultScore } from '@/lib/scores'
+import { activeThresholds, shownResult, verifierModeText, verifierNote, verifierNoteText } from '@/lib/verifier'
 
 export const REPORT_TITLE = 'Radiology Report Grounder'
 export const REPORT_SUBTITLE = 'Laporan hasil grounding'
@@ -32,19 +33,32 @@ export interface ReportRow {
   /** 3 decimals, Indonesian format ("0,655"), or "–". */
   score: string
   boxCount: string
+  /** Verification on: "kecocokan v = 0,470" (+ " · ditolak verifier"), else "". */
+  verifierNote: string
+}
+
+/** Which decision the report shows (the "Verifikasi temuan (BioViL)" checkbox). */
+export interface VerificationState {
+  /** The server sent V2 decisions (verifier loaded). */
+  available: boolean
+  /** The checkbox is on. */
+  enabled: boolean
 }
 
 /**
  * One row per card, in the UI order: the report sentences first, then the extra phrases.
  * `reportCount` = number of sentences of the analyzed report (the rest are extra phrases).
+ * `results` are the server's results; `verify` picks the V2 decision where there is one (as in the UI).
  */
 export function buildReportRows(
   sentences: string[],
   results: (SentenceResult | undefined)[],
   reportCount: number,
+  verify = false,
 ): ReportRow[] {
   return sentences.map((sentence, i) => {
-    const result = results[i]
+    const result = shownResult(results[i], verify)
+    const note = verifierNote(results[i], verify)
     const base = { number: i + 1, colorIndex: i, sentence, extraPhrase: i >= reportCount }
     if (!result) {
       return {
@@ -55,6 +69,7 @@ export function buildReportRows(
         scoreLabel: '',
         score: DASH,
         boxCount: DASH,
+        verifierNote: '',
       }
     }
     const { kind, value } = resultScore(result)
@@ -66,6 +81,7 @@ export function buildReportRows(
       scoreLabel: `skor ${kind}`,
       score: formatScore3(value),
       boxCount: String(result.boxes.length),
+      verifierNote: note ? verifierNoteText(note, formatScore3) : '',
     }
   })
 }
@@ -91,17 +107,28 @@ function zoneName(date: Date, timeZone?: string): string {
   return part?.value ?? ''
 }
 
-/** Header lines under the title. Unknown values (model info not loaded, mock mode) say so. */
-export function headerLines(info: ModelInfo | undefined, date: Date, timeZone?: string): string[] {
+/**
+ * Header lines under the title. Unknown values (model info not loaded, mock mode) say so.
+ * With the verifier available, a line says whether its decisions are shown, and the thresholds are
+ * the ones behind the shown decisions (V2's while verifying).
+ */
+export function headerLines(
+  info: ModelInfo | undefined,
+  date: Date,
+  timeZone?: string,
+  verification: VerificationState = { available: false, enabled: false },
+): string[] {
   const model = info ? `${info.version} · ${info.backbone}` : 'tidak tersedia'
-  const tauP = info?.thresholds.tau_p
-  const tauB = info?.thresholds.tau_b
-  const thresholds =
-    tauP == null || tauB == null
-      ? 'Ambang: tidak tersedia'
-      : `Ambang: τp = ${formatScore3(tauP)} (ditemukan bila skor keberadaan ≥ τp) · ` +
-        `τb = ${formatScore3(tauB)} (box ditampilkan bila skor box ≥ τb)`
-  return [`Dibuat: ${formatReportDate(date, timeZone)}`, `Model: ${model}`, thresholds]
+  const verifying = verification.available && verification.enabled
+  const t = activeThresholds(info, verifying)
+  const thresholds = !t
+    ? 'Ambang: tidak tersedia'
+    : `Ambang: τp = ${formatScore3(t.tauP)} (ditemukan bila skor keberadaan ≥ τp) · ` +
+      `τb = ${formatScore3(t.tauB)} (box ditampilkan bila skor box ≥ τb)` +
+      (t.beta != null ? ` · β = ${formatScore(t.beta)}` : '')
+  const lines = [`Dibuat: ${formatReportDate(date, timeZone)}`, `Model: ${model}`]
+  if (verification.available) lines.push(verifierModeText(verifying))
+  return [...lines, thresholds]
 }
 
 export function pageLabel(page: number, total: number): string {

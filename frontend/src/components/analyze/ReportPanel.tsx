@@ -4,6 +4,7 @@ import { SentenceCard } from '@/components/analyze/SentenceCard'
 import { Textarea } from '@/components/ui/textarea'
 import type { Analysis } from '@/hooks/useAnalysis'
 import { sentenceHint } from '@/lib/splitSentences'
+import { VERIFIER_HELP, VERIFIER_LABEL } from '@/lib/verifier'
 
 interface ReportPanelProps {
   analysis: Analysis
@@ -79,6 +80,24 @@ export function ReportPanel({ analysis: a, onReplaceImage }: ReportPanelProps) {
         </>
       ) : (
         <>
+          {a.verifierAvailable && (
+            <div className="flex flex-col gap-1">
+              <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-text">
+                <input
+                  type="checkbox"
+                  checked={a.verify}
+                  onChange={a.toggleVerify}
+                  aria-describedby="verifier-help"
+                  className="size-4 cursor-pointer accent-accent"
+                />
+                {VERIFIER_LABEL}
+              </label>
+              <p id="verifier-help" className="text-xs leading-normal text-text-muted">
+                {VERIFIER_HELP}
+              </p>
+            </div>
+          )}
+
           <ul aria-label="Hasil per kalimat" className="flex flex-col gap-2.5">
             {a.sentences.map((sentence, i) => (
               <li key={`${i}-${sentence}`}>
@@ -89,6 +108,7 @@ export function ReportPanel({ analysis: a, onReplaceImage }: ReportPanelProps) {
                   state={a.cardState(i)}
                   active={a.activeIndex === i}
                   onSelect={() => a.selectSentence(i)}
+                  verifier={a.verifierNote(i)}
                 />
               </li>
             ))}

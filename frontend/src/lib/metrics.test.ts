@@ -36,7 +36,7 @@ const mockInfo: ModelInfo = {
     dataset_total_boxes: null,
     source: null,
   },
-  thresholds: { tau_p: null, tau_b: null, side_gating: false },
+  thresholds: { tau_p: null, tau_b: null, side_gating: false, verifier: null },
 }
 
 describe('ModelInfoSchema', () => {

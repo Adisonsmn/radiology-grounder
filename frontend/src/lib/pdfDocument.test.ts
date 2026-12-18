@@ -21,7 +21,7 @@ const INFO: ModelInfo = {
   backbone: 'Swin-T',
   updated: '2026-12-02',
   metrics: {} as ModelInfo['metrics'],
-  thresholds: { tau_p: 0.2436424, tau_b: 0.3, side_gating: false },
+  thresholds: { tau_p: 0.2436424, tau_b: 0.3, side_gating: false, verifier: null },
 }
 
 const result = (sentence: string, query: string, isFound: boolean): SentenceResult => ({
@@ -31,6 +31,7 @@ const result = (sentence: string, query: string, isFound: boolean): SentenceResu
   presence_score: isFound ? 0.65 : 0.002,
   boxes: isFound ? [{ x1: 1, y1: 1, x2: 3, y2: 4, score: 0.654 }] : [],
   side_check: null,
+  verifier: null,
 })
 
 async function pagesText(bytes: ArrayBuffer): Promise<string[]> {
@@ -124,5 +125,35 @@ describe('buildReportPdf', () => {
     const size = watermarkFontSize(doc)
     expect(size).toBeGreaterThanOrEqual(34)
     expect(size).toBeLessThanOrEqual(40)
+  })
+})
+
+describe('buildReportPdf with BioViL verification', () => {
+  it('prints the mode, the V2 thresholds and the per-sentence verifier note', async () => {
+    const info: ModelInfo = {
+      ...INFO,
+      thresholds: { ...INFO.thresholds, side_gating: true, verifier: { beta: 0.5, tau_p: 0.1776038, tau_b: 0.25 } },
+    }
+    const rejected: SentenceResult = {
+      ...result('Kardiomegali.', 'cardiomegaly', true),
+      verifier: { v: 0.006, found: false, presence_score: 0.045, boxes: [] },
+    }
+    const doc = buildReportPdf({
+      fonts: FONTS,
+      headerLines: headerLines(info, new Date(Date.UTC(2026, 11, 3, 17, 31)), 'Asia/Jakarta', {
+        available: true,
+        enabled: true,
+      }),
+      image: { dataUrl: PNG, format: 'PNG', width: 818, height: 1024 },
+      heatmap: false,
+      rows: buildReportRows(['Kardiomegali.'], [rejected], 1, true),
+      isSample: false,
+    })
+    const [text] = await pagesText(doc.output('arraybuffer'))
+    expect(text).toContain('Verifikasi BioViL: aktif (skor keberadaan dikali v^β)')
+    expect(text).toContain('τp = 0,178')
+    expect(text).toContain('β = 0,50')
+    expect(text).toContain('Tidak ditemukan')
+    expect(text).toMatch(/kecocokan v = 0,006 · ditolak\s+verifier/)
   })
 })

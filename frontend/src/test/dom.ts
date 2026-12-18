@@ -81,6 +81,7 @@ export function groundResponse(sentences: string[], tag = 'A'): GroundResponse {
       presence_score: 0.7,
       boxes: [{ x1: 10 + i, y1: 10, x2: 50, y2: 50, score: 0.7 }],
       side_check: null,
+      verifier: null,
     })),
     model: { version: 'v1', backbone: 'swin-t' },
     latency_ms: 5,

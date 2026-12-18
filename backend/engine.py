@@ -2,6 +2,8 @@
 
 Inference follows the notebook's `Grounder` (reference/radiology_grounder.ipynb, cell 11.1), plus the
 E1 side gating (`gate_side`) between `postprocess` and the selection when thresholds.json enables it.
+When the V2 BioViL verifier loads (backend/verifier.py), each sentence also gets a second decision from
+the same gated prediction: presence x v**beta against the V2 thresholds. The E1 decision is unchanged.
 `special_token_ids`, `phrase_mask`, `postprocess` (cell 5.2), `cxcywh_to_xyxy_t` (cell 4.1) and
 `load_processor` (cell 6.1) are ported as-is; NMS IoU and top-K come from thresholds.json instead of
 the notebook's CFG, and the processor loads from the model folder instead of the hub id.
@@ -10,6 +12,7 @@ Requires `pip install -r backend/requirements-model.txt`.
 """
 
 import json
+import logging
 import os
 import threading
 from pathlib import Path
@@ -18,7 +21,17 @@ import numpy as np
 import torch
 from transformers import AutoProcessor, GroundingDinoForObjectDetection
 
-from backend.grounding import checked_side, gate_side, gating_config, nms_np, norm_text, scale_boxes, select_boxes
+from backend.grounding import (
+    checked_side,
+    gate_side,
+    gating_config,
+    gating_params,
+    GATING_KEYS,
+    nms_np,
+    norm_text,
+    scale_boxes,
+    select_boxes,
+)
 from backend.imaging import is_dicom, load_image, to_png_data_url
 from backend.metrics_extra import apply_metrics_extra, load_metrics_extra, side_gating_test_metrics
 from backend.schemas import (
@@ -31,8 +44,13 @@ from backend.schemas import (
     ModelInfo,
     SentenceResult,
     Thresholds,
+    VerifierResult,
+    VerifierThresholds,
 )
 from backend.translate import Translator
+from backend.verifier import CONFIG_FILE, DEFAULT_VERIFIER_DIR, load_verifier, read_verifier_config, verify_pred
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_MODEL_DIR = Path(__file__).resolve().parent.parent / "models" / "radiology_grounder_ft_tiny"
 REQUIRED_FILES = (
@@ -96,8 +114,12 @@ def check_model_dir(model_dir: Path) -> None:
 class Engine:
     mode = "model"
 
-    def __init__(self, model_dir: str | Path | None = None) -> None:
+    def __init__(self, model_dir: str | Path | None = None, verifier_dir: str | Path | None = None) -> None:
         self.model_dir = Path(model_dir or os.getenv("GROUNDER_MODEL_DIR") or DEFAULT_MODEL_DIR)
+        self.verifier_dir = Path(verifier_dir or os.getenv("GROUNDER_VERIFIER_DIR") or DEFAULT_VERIFIER_DIR)
+        # V2 verifier (None = E1 only) and its config ({"beta", "tau_p", "tau_b"}), set by load().
+        self.verifier = None
+        self.verifier_cfg: dict | None = None
         self._load_lock = threading.Lock()
         self._infer_lock = threading.Lock()  # one forward pass at a time (memory, CPU threads)
         self._loaded = False
@@ -133,7 +155,30 @@ class Engine:
             self.processor = load_processor(self.model_dir, info.get("img_short", 800), info.get("img_long", 1333))
             self.special = special_token_ids(self.processor.tokenizer)
             self.translate = Translator.from_model_dir(self.model_dir)
+            self.verifier, self.verifier_cfg = self._load_verifier()
             self._loaded = True
+
+    def _load_verifier(self):
+        """V2 verifier + config, or (None, None) with the reason logged: the app then runs E1 only."""
+        try:
+            cfg = read_verifier_config(self.verifier_dir / CONFIG_FILE)
+            if self.gating is None:
+                raise RuntimeError("V2 thresholds were calibrated on top of E1 side gating, which is off")
+            if cfg["gating"] is not None:
+                calibrated = gating_params({k: cfg["gating"][k] for k in GATING_KEYS if k in cfg["gating"]})
+                if calibrated != gating_params(self.gating):
+                    raise RuntimeError(
+                        f"V2 was calibrated with gating {calibrated}, thresholds.json has {gating_params(self.gating)}"
+                    )
+            verifier = load_verifier(self.verifier_dir, self.device)
+        except Exception as exc:  # missing files, missing packages, bad checkpoint: E1 keeps working
+            logger.warning("BioViL verifier (V2) not loaded, running E1 only: %s: %s", type(exc).__name__, exc)
+            return None, None
+        logger.info(
+            "BioViL verifier (V2) loaded from %s: beta=%s tau_p=%s tau_b=%s",
+            self.verifier_dir, cfg["beta"], cfg["tau_p"], cfg["tau_b"],
+        )
+        return verifier, {k: cfg[k] for k in ("beta", "tau_p", "tau_b")}
 
     def _read_model_info(self) -> dict:
         if self._model_info is None:
@@ -174,7 +219,10 @@ class Engine:
             # Zero-shot scores, dataset counts and notes are not in the export: backend/metrics_extra.json.
             metrics=apply_metrics_extra(metrics, self._metrics_extra),
             thresholds=Thresholds(
-                tau_p=thresholds.get("tau_p"), tau_b=thresholds.get("tau_b"), side_gating=gating is not None
+                tau_p=thresholds.get("tau_p"),
+                tau_b=thresholds.get("tau_b"),
+                side_gating=gating is not None,
+                verifier=VerifierThresholds(**self.verifier_cfg) if self.verifier_cfg else None,
             ),
         )
 
@@ -183,6 +231,8 @@ class Engine:
         image = load_image(image_bytes, filename)  # 8-bit grayscale pixels, EXIF orientation applied
         width, height = image.size
         rgb = image.convert("RGB")  # the notebook feeds RGB images to the processor
+        # V2: one image embedding per request, from the same 8-bit image Grounding DINO gets.
+        g = self.verifier_embedding(image) if self.verifier is not None else None
 
         results = []
         # One sentence at a time (no text batching), as in the notebook.
@@ -193,12 +243,21 @@ class Engine:
             if self.gating is not None:
                 pred = gate_side(pred, query_en, **self.gating)
             found, keep = select_boxes(pred["presence"], pred["scores"], self.thresholds["tau_p"], self.thresholds["tau_b"])
-            boxes = [
-                Box(x1=x1, y1=y1, x2=x2, y2=y2, score=float(score))
-                for (x1, y1, x2, y2), score in zip(
-                    scale_boxes(pred["boxes"][keep], width, height), pred["scores"][keep]
+            boxes = _pixel_boxes(pred, keep, width, height)
+            verified = None
+            if g is not None:
+                # V2 on the same gated prediction: only presence changes, then the V2 thresholds decide.
+                v = self.verifier_score(g, query_en)
+                vpred = verify_pred(pred, v, self.verifier_cfg["beta"])
+                vfound, vkeep = select_boxes(
+                    vpred["presence"], vpred["scores"], self.verifier_cfg["tau_p"], self.verifier_cfg["tau_b"]
                 )
-            ]
+                verified = VerifierResult(
+                    v=v,
+                    found=vfound,
+                    presence_score=float(vpred["presence"]),
+                    boxes=_pixel_boxes(vpred, vkeep, width, height),
+                )
             results.append(
                 SentenceResult(
                     sentence=sentence,
@@ -207,12 +266,21 @@ class Engine:
                     presence_score=float(pred["presence"]),
                     boxes=boxes,
                     side_check=checked_side(query_en, self.gating),
+                    verifier=verified,
                 )
             )
 
         # Browsers cannot show DICOM: send the windowed pixels as a PNG data URL. PNG/JPG stay null.
         preview_url = to_png_data_url(image) if is_dicom(filename) else None
         return GroundingOutput(image=ImageInfo(width=width, height=height, preview_url=preview_url), results=results)
+
+    def verifier_embedding(self, image):
+        with self._infer_lock:
+            return self.verifier.image_embedding(image)
+
+    def verifier_score(self, g, query_en: str) -> float:
+        with self._infer_lock:
+            return self.verifier.verifier_score(g, query_en)
 
     def predict(self, image, query_en: str) -> dict:
         """One forward pass for one query (the notebook's Grounder.__call__ before selection)."""
@@ -224,3 +292,10 @@ class Engine:
             return postprocess(
                 out.logits, out.pred_boxes, tmask, self.thresholds["nms_iou"], int(self.thresholds["topk"])
             )[0]
+
+
+def _pixel_boxes(pred: dict, keep, width: int, height: int) -> list[Box]:
+    return [
+        Box(x1=x1, y1=y1, x2=x2, y2=y2, score=float(score))
+        for (x1, y1, x2, y2), score in zip(scale_boxes(pred["boxes"][keep], width, height), pred["scores"][keep])
+    ]

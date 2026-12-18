@@ -62,9 +62,16 @@ Jika `Activate.ps1` diblokir, jalankan sekali:
 2. Pasang dependensi model. Untuk laptop tanpa GPU pakai wheel CPU (unduhan lebih kecil):
 
    ```powershell
-   pip install torch --index-url https://download.pytorch.org/whl/cpu
-   pip install -r backend\requirements-model.txt     # transformers==4.57.6, safetensors
+   pip install torch==2.16.0 torchvision --index-url https://download.pytorch.org/whl/cpu
+   pip install -r backend\requirements-model.txt     # transformers==4.57.6, safetensors, dependensi verifier
+   pip install --no-deps hi-ml-multimodal==0.2.2      # WAJIB --no-deps: pin lamanya menurunkan torch/transformers
    ```
+
+   Opsional, verifier V2 (BioViL fine-tune): salin `verifier2_biovil_ft.pt` dan `verifier2_config.json`
+   ke `models\verifier2_biovil\` (gitignored). Bobot dasar BioViL (±100 MB) dan CXR-BERT (±440 MB)
+   diunduh dari Hugging Face saat start pertama ke cache HF (`python -m backend.verifier --download`
+   untuk mengunduhnya lebih dulu). Tanpa kedua file itu, atau bila gagal dimuat, app tetap jalan
+   dengan E1 saja dan alasannya ditulis di log.
 
 3. Jalankan:
 
@@ -78,6 +85,7 @@ Model dimuat sekali saat startup. Variabel lain:
 
 | Variabel | Default | Arti |
 |---|---|---|
+| `GROUNDER_VERIFIER_DIR` | `models\verifier2_biovil` | folder verifier V2 (`verifier2_biovil_ft.pt`, `verifier2_config.json`) |
 | `GROUNDER_FP16` | `1` | `0` mematikan autocast bfloat16 (autocast hanya dipakai di CUDA; CPU selalu fp32) |
 | `GROUNDER_MT` | `0` | `1` mengaktifkan fallback terjemahan mesin `Helsinki-NLP/opus-mt-id-en` bila kamus tidak cukup (perlu `pip install sentencepiece`, model diunduh saat pertama dipakai) |
 
@@ -123,10 +131,13 @@ semua route non-`/api` ke `index.html` (SPA fallback).
 
 ## Deploy (Modal)
 
-Backend + frontend berjalan di satu container GPU T4. Bobot model **tidak** masuk image
+Backend + frontend berjalan di satu container GPU T4. Bobot model kita **tidak** masuk image
 maupun git: disimpan di Modal Volume `radiology-grounder-model`, yang **hanya** berisi file
-model dan di-mount read-only. Volume dataset (`padchest-gr`) tidak pernah di-mount ke
-container web. Image hanya berisi `backend/` (tanpa test) dan `frontend/dist`.
+model (export Grounding DINO + verifier V2) dan di-mount read-only. Volume dataset (`padchest-gr`)
+tidak pernah di-mount ke container web. Image berisi `backend/` (tanpa test), `frontend/dist`, dan
+bobot dasar publik BioViL/CXR-BERT yang diunduh saat build (md5 dicek, lalu diuji termuat dengan
+`HF_HUB_OFFLINE=1` tanpa jaringan; gagal = build gagal), jadi container tidak pernah menghubungi
+Hugging Face saat berjalan.
 
 Sekali saja (butuh `pip install modal` lalu `modal setup`):
 
@@ -134,6 +145,10 @@ Sekali saja (butuh `pip install modal` lalu `modal setup`):
 modal volume create radiology-grounder-model
 modal volume put radiology-grounder-model models/radiology_grounder_ft_tiny /radiology_grounder_ft_tiny
 modal volume ls radiology-grounder-model /radiology_grounder_ft_tiny     # harus 10 file
+# verifier V2 (opsional; tanpa ini app berjalan dengan E1 saja)
+modal volume put radiology-grounder-model models/verifier2_biovil/verifier2_biovil_ft.pt /verifier2_biovil/verifier2_biovil_ft.pt
+modal volume put radiology-grounder-model models/verifier2_biovil/verifier2_config.json /verifier2_biovil/verifier2_config.json
+modal volume ls radiology-grounder-model /verifier2_biovil              # harus 2 file
 ```
 
 Setiap kali deploy, build frontend dulu (image menyalin `frontend\dist` hasil build lokal):

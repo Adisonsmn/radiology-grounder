@@ -1,0 +1,16 @@
+{
+  "beta": 0.5,
+  "tau_p": 0.1776038201857547,
+  "tau_b": 0.25,
+  "biovil": {
+    "resize": 512,
+    "crop": 480,
+    "pad_square": true,
+    "text_max_len": 128
+  },
+  "gating": {
+    "mode": "soft",
+    "margin": 0.05,
+    "alpha": 0.3
+  }
+}

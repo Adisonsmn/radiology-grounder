@@ -176,7 +176,7 @@ function rowCells(doc: jsPDF, row: ReportRow): Cell[] {
     { lines: [] }, // number chip, drawn separately
     { lines: wrap(row.sentence, 1), muted: row.extraPhrase ? [EXTRA_PHRASE_NOTE] : undefined },
     { lines: wrap(row.queryEn, 2) },
-    { lines: wrap(row.status, 3) },
+    { lines: wrap(row.status, 3), muted: row.verifierNote ? wrap(row.verifierNote, 3) : undefined },
     { lines: [row.score], muted: row.scoreLabel ? [row.scoreLabel] : undefined, mutedFirst: true },
     { lines: [row.boxCount] },
   ]

@@ -4,8 +4,17 @@
 #   pip install torch --index-url https://download.pytorch.org/whl/cpu
 # For CUDA builds of torch, follow https://pytorch.org/get-started/locally/
 # (pydicom/numpy for DICOM decoding are already in requirements.txt.)
-torch
+torch==2.16.0  # tested on Modal (T4) with transformers 4.57.6 and the V2 verifier
 transformers==4.57.6
 safetensors
+
+# V2 BioViL verifier (backend/verifier.py). Without these the app runs E1 only (reason in the log).
+# Locally with CPU torch, take torchvision from the same index: pip install torchvision --index-url https://download.pytorch.org/whl/cpu
+torchvision
+timm
+scikit-image
+SimpleITK
+# Plus, separately and ALWAYS with --no-deps (its old pins would downgrade torch/transformers):
+#   pip install --no-deps hi-ml-multimodal==0.2.2
 
 # Optional, only for GROUNDER_MT=1 (Helsinki-NLP/opus-mt-id-en fallback): pip install sentencepiece

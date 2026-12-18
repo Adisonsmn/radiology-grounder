@@ -74,4 +74,19 @@ def test_model_info_metrics_are_nested_and_null_in_mock(client: TestClient) -> N
         "dataset_total_boxes": None,
         "source": None,
     }
-    assert resp.json()["thresholds"] == {"tau_p": None, "tau_b": None, "side_gating": False}
+    assert resp.json()["thresholds"] == {"tau_p": None, "tau_b": None, "side_gating": False, "verifier": None}
+
+
+def test_mock_sends_a_verifier_decision_per_sentence(client: TestClient) -> None:
+    sentences = ["Kardiomegali.", "Efusi pleura kanan.", "Nodul paru.", "Infiltrat ringan.", "Tidak tampak massa."]
+    resp = client.post(
+        "/api/ground",
+        files={"image": ("cxr.png", _png_bytes(400, 300), "image/png")},
+        data={"sentences": json.dumps(sentences)},
+    )
+    body = GroundResponse.model_validate(resp.json())
+    kept, _, _, rejected, negated = body.results
+    assert kept.found and kept.verifier.found and kept.verifier.boxes == kept.boxes
+    # The 4th sentence is found by E1 and rejected by the (fake) verifier: the UI's "ditolak verifier".
+    assert rejected.found and not rejected.verifier.found and rejected.verifier.boxes == []
+    assert not negated.found and not negated.verifier.found

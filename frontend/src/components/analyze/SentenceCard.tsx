@@ -7,6 +7,7 @@ import { formatScore } from '@/lib/format'
 import { resultScore, type ResultScore } from '@/lib/scores'
 import { sideNote } from '@/lib/side'
 import { cn } from '@/lib/utils'
+import { type VerifierNote, verifierNoteText } from '@/lib/verifier'
 
 interface SentenceCardProps {
   index: number
@@ -15,6 +16,8 @@ interface SentenceCardProps {
   state: CardState
   active: boolean
   onSelect: () => void
+  /** Verification on: v and whether the verifier rejected the sentence. */
+  verifier?: VerifierNote | null
 }
 
 const SCORE_HELP =
@@ -25,7 +28,7 @@ function scoredStatus(result: SentenceResult): ResultScore & { prefix: string } 
   return { prefix: result.found ? `Ditemukan${areas}` : 'Tidak ditemukan', ...resultScore(result) }
 }
 
-export function SentenceCard({ index, sentence, result, state, active, onSelect }: SentenceCardProps) {
+export function SentenceCard({ index, sentence, result, state, active, onSelect, verifier }: SentenceCardProps) {
   const done = state === 'done' && result !== undefined
   const found = done && result.found
   const number = index + 1
@@ -71,6 +74,11 @@ export function SentenceCard({ index, sentence, result, state, active, onSelect 
       <span className={cn('text-[13px]', found ? 'text-accent-dark' : 'text-text-muted')}>
         {status}
       </span>
+      {done && verifier && (
+        <span data-testid="verifier-note" className="text-xs text-text-muted">
+          {verifierNoteText(verifier)}
+        </span>
+      )}
       {side && (
         <span data-testid="side-note" className="text-xs text-text-muted">
           {side}

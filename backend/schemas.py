@@ -72,12 +72,22 @@ class Metrics(BaseModel):
     source: str | None = None  # which test set the numbers come from
 
 
+class VerifierThresholds(BaseModel):
+    """V2 verifier (verifier2_config.json): found = presence_score * v**beta >= tau_p."""
+
+    beta: float
+    tau_p: float
+    tau_b: float
+
+
 class Thresholds(BaseModel):
     """Decision thresholds of the model (thresholds.json); null in mock mode."""
 
     tau_p: float | None = None  # presence: found = presence_score >= tau_p
     tau_b: float | None = None  # box: keep boxes with score >= tau_b
     side_gating: bool = False  # E1 side gating is on (thresholds.json "gating"); mock: false
+    # V2 BioViL verifier loaded: its own thresholds. null when it is not loaded (and in mock mode).
+    verifier: VerifierThresholds | None = None
 
 
 class ModelInfo(BaseModel):
@@ -112,6 +122,15 @@ class Box(BaseModel):
     score: float = Field(ge=0.0, le=1.0)
 
 
+class VerifierResult(BaseModel):
+    """The V2 decision for one sentence (same boxes and box scores as E1, selected with V2's tau_b)."""
+
+    v: float = Field(ge=0.0, le=1.0)  # BioViL image-sentence match
+    found: bool
+    presence_score: float = Field(ge=0.0, le=1.0)  # E1 presence * v**beta
+    boxes: list[Box]
+
+
 class SentenceResult(BaseModel):
     sentence: str
     query_en: str
@@ -121,6 +140,8 @@ class SentenceResult(BaseModel):
     # E1 side gating: the side ("left"/"right", patient's side) the boxes were checked against.
     # null when gating is off or the sentence names no single side (none / bilateral).
     side_check: Literal["left", "right"] | None = None
+    # V2 verifier decision; the fields above stay the E1 decision. null when the verifier is not loaded.
+    verifier: VerifierResult | None = None
 
 
 class GroundingOutput(BaseModel):
