@@ -70,6 +70,23 @@
   --practice-gt: #3fb950;
   --practice-model: #f08a24;
 
+  /* About "Alur sistem": one soft color per pipeline phase (column background, border, text) */
+  --phase-1-bg: #eef4fd;
+  --phase-1-border: #c9dbf5;
+  --phase-1-ink: #1f4f8f;
+  --phase-2-bg: #f3f4f6;
+  --phase-2-border: #d9dde2;
+  --phase-2-ink: #424a53;
+  --phase-3-bg: #fdf3e8;
+  --phase-3-border: #f2d4b0;
+  --phase-3-ink: #8a4a0b;
+  --phase-4-bg: #ecf7ef;
+  --phase-4-border: #c1e4ca;
+  --phase-4-ink: #1d6a35;
+  --phase-5-bg: #f4f0fd;
+  --phase-5-border: #d9cdf6;
+  --phase-5-ink: #5a3ea8;
+
   /* Feedback */
   --warning-bg: #fdf6e7;
   --warning-border: #f0d9a8;
@@ -149,6 +166,21 @@
   --color-practice-user: var(--practice-user);
   --color-practice-gt: var(--practice-gt);
   --color-practice-model: var(--practice-model);
+  --color-phase-1-bg: var(--phase-1-bg);
+  --color-phase-1-border: var(--phase-1-border);
+  --color-phase-1-ink: var(--phase-1-ink);
+  --color-phase-2-bg: var(--phase-2-bg);
+  --color-phase-2-border: var(--phase-2-border);
+  --color-phase-2-ink: var(--phase-2-ink);
+  --color-phase-3-bg: var(--phase-3-bg);
+  --color-phase-3-border: var(--phase-3-border);
+  --color-phase-3-ink: var(--phase-3-ink);
+  --color-phase-4-bg: var(--phase-4-bg);
+  --color-phase-4-border: var(--phase-4-border);
+  --color-phase-4-ink: var(--phase-4-ink);
+  --color-phase-5-bg: var(--phase-5-bg);
+  --color-phase-5-border: var(--phase-5-border);
+  --color-phase-5-ink: var(--phase-5-ink);
 
   --color-warning-bg: var(--warning-bg);
   --color-warning-border: var(--warning-border);

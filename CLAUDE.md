@@ -151,6 +151,7 @@ default light hover color).
   viewer-text-secondary `#b3bcc5`, viewer-link `#7fd3d9`, viewer-control-border `#343a41`,
   viewer-dropzone-border `#3a4149`, viewer-toggle-active `#0f3f44`, viewer-overlay `rgb(10 12 15 / 0.72)`,
   box-label-ink `#101316`, danger-border `#f1b4b4`, danger-icon `#a32d2d`
+- About pipeline phases `phase-{1..5}-{bg,border,ink}` (blue, gray, orange, green, purple; ink >= 6:1 on its bg)
 - Never hardcode hex colors in components; add a token instead. Box colors in DOM use `boxColorVar(i)`
   (CSS variable); the hex list in `src/lib/boxes.ts` is only for the canvas PNG export.
 - `dark:` is bound to a `.dark` class (no dark theme). Do not remove `@custom-variant dark`, or shadcn's
@@ -163,6 +164,10 @@ default light hover color).
   Disclaimer, MetricsTable (takes a row -> column -> value object, e.g. `metrics.main` or `metrics.dataset`),
   PageSkeleton (Suspense fallback).
 - Evaluation table layouts (rows/columns, findings and location rows) live in `src/lib/metrics.ts`.
+- /about "Alur sistem" = `components/about/PipelineDiagram.tsx`: 5 phases (data -> query -> fine-tuning ->
+  decision refinement, badge "Kontribusi utama" -> evaluation & app) as a constant `PHASES` array; dataset
+  counts and the phase-5 numbers (`finalMetrics` = the emphasized row of `modelRows`) come from model info,
+  the thresholds as one caption line (`thresholdSummary`). Query totals, epochs and latency are fixed text.
 - `/about` and `/analyze` are `React.lazy` pages (`src/pages/lazyPages.ts`) wrapped in `<Suspense>` in
   `router.tsx`. Vendor chunks (react / router / data) are split in `vite.config.ts` to keep every chunk
   under 500 kB; only list libraries every page needs there.

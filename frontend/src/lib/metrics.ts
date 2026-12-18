@@ -38,6 +38,15 @@ const MODEL_ROWS_WITH_VERIFIER: TableRow<keyof Metrics['main']>[] = [
 
 const hasValue = (values: object | undefined) => !!values && Object.values(values).some((v) => v != null)
 
+/**
+ * The version whose test numbers the pipeline diagram shows: V2 (E1 + verifier) when measured and while
+ * loading, otherwise the running model (E1). Same rule as the emphasized row of `modelRows`.
+ */
+export function finalMetrics(main: Metrics['main'] | undefined): { label: string; values: MethodMetrics | undefined } {
+  if (!main || hasValue(main.ours_verifier)) return { label: 'Versi final (E1 + verifier)', values: main?.ours_verifier }
+  return { label: 'Versi yang berjalan', values: main.ours }
+}
+
 /** Rows of the evaluation tables: with V2 numbers (and while loading) V2 leads, otherwise E1 alone. */
 export function modelRows(main: Metrics['main'] | undefined): TableRow<keyof Metrics['main']>[] {
   return !main || hasValue(main.ours_verifier) ? MODEL_ROWS_WITH_VERIFIER : MODEL_ROWS
@@ -55,10 +64,12 @@ const METRIC_LABELS: Record<keyof MethodMetrics, string> = {
 const columns = (keys: (keyof MethodMetrics)[]): TableColumn<keyof MethodMetrics>[] =>
   keys.map((key) => ({ key, label: METRIC_LABELS[key] }))
 
-/** Summary table on the home page (all measured for V2; abstain accuracy is not). */
+/** Summary table on the home page. */
 export const HOME_METRIC_COLUMNS = columns(['ap50', 'acc1', 'abstain_acc'])
 /** Full table on the about page. */
 export const FULL_METRIC_COLUMNS = columns(['ap50', 'ap50_95', 'acc1', 'miou', 'abstain_acc', 'auroc'])
+/** Phase 5 of the pipeline diagram on the about page. */
+export const PIPELINE_METRIC_COLUMNS = columns(['ap50', 'acc1', 'auroc', 'abstain_acc'])
 
 export const DATASET_ROWS: TableRow<keyof Metrics['dataset']>[] = [
   { key: 'train', label: 'Train' },

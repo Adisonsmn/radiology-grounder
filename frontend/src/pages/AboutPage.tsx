@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { ModelInfoChips } from '@/components/about/ModelInfoChips'
-import { PipelineSteps } from '@/components/about/PipelineSteps'
+import { PipelineDiagram } from '@/components/about/PipelineDiagram'
 import { StatCard } from '@/components/about/StatCard'
 import { Container } from '@/components/layout/Container'
 import { Disclaimer } from '@/components/layout/Disclaimer'
@@ -17,7 +17,6 @@ import {
   locationRows,
   modelRows,
   sideLimitation,
-  thresholdSummary,
   VERIFIER_COLUMNS,
   verifierRows,
   verifierLimitation,
@@ -81,16 +80,11 @@ export function AboutPage() {
         <ModelInfoChips />
       </Container>
 
-      <Container as="section" width="wide" aria-labelledby="alur-sistem" className="pt-14">
+      <Container as="section" width="wide" aria-labelledby="alur-sistem" className="pt-14 lg:max-w-[1240px]">
         <SectionHeading id="alur-sistem" className={`mb-5 ${headingSize}`}>
           Alur sistem
         </SectionHeading>
-        <PipelineSteps />
-        <p className="mx-auto mt-[18px] max-w-[760px] text-center text-[15px] leading-[1.7] text-text-secondary">
-          Ambang keberadaan memutuskan apakah temuan ada di gambar. Jika tidak lolos, model menjawab "tidak ditemukan"
-          alih-alih menebak sebuah area. Kedua ambang dikalibrasi pada data validasi dan dikunci sebelum pengujian.{' '}
-          {thresholdSummary(info?.thresholds)}
-        </p>
+        <PipelineDiagram />
       </Container>
 
       <Container as="section" width="text" aria-labelledby="dataset" className="pt-16">
@@ -147,10 +141,11 @@ export function AboutPage() {
           <div className="mt-10">
             <h3 className="mb-2 text-center text-lg font-semibold text-text">Dampak verifier BioViL</h3>
             <p className="mx-auto mb-[18px] max-w-[760px] text-center text-[15px] leading-[1.7] text-text-secondary">
-              Verifier tidak mengubah kotak maupun skor kotak, hanya keputusan ditemukan atau tidak. Kalimat negatif
-              adalah kalimat yang temuannya tidak ada pada gambar, misalnya kalimat dari pasien lain atau dengan sisi
-              tertukar; bila tetap ditemukan, itu halusinasi. Jumlah makin kecil makin baik; nilai lain makin besar
-              makin baik.
+              Verifier tidak menggeser kotak atau mengubah skornya. Yang berubah hanya keputusan akhirnya: ditemukan
+              atau tidak. Kalimat negatif adalah kalimat yang temuannya sebenarnya tidak ada di gambar, misalnya kalimat
+              dari laporan pasien lain atau kalimat yang sisi kiri/kanannya ditukar. Kalau model tetap menandai kalimat
+              seperti ini, itulah halusinasi. Jadi pada baris jumlah, angka yang lebih kecil lebih baik; pada baris
+              lainnya, angka yang lebih besar lebih baik.
             </p>
             <MetricsTable
               caption="Perbandingan tanpa dan dengan verifier BioViL"
